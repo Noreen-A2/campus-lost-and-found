@@ -1,0 +1,22 @@
+# Default reviewer: Solution Architect / team lead
+*                                   @Noreen-A2
+
+# Shared contracts: Solution Architect must review
+/docs/integration/                  @Noreen-A2
+/docs/conventions/                  @Noreen-A2
+/docs/architecture/                 @Noreen-A2
+/.env.example                       @Noreen-A2
+/compose.yaml                       @Noreen-A2
+
+# TODO(team lead): replace the commented lines with each member's GitHub username
+# once they are added as collaborators, then remove the leading '#'.
+# /app/                             @<hana-github-username>
+# /docker/                          @<ali-github-username>
+# /compose.yaml                     @<ali-github-username> @Noreen-A2
+# /infra/                           @<jana-github-username>
+# /iam/                             @<nour-github-username>
+# /storage/                         @<nour-github-username>
+# /scripts/                         @<maryam-github-username>
+# /docs/cost/                       @<maryam-github-username>
+# /tests/                           @<jowairya-github-username>
+# /docs/report/                     @<jowairya-github-username>

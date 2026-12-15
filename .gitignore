@@ -1,0 +1,68 @@
+# ===== Secrets and credentials: NEVER commit =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.aws/
+credentials
+aws-credentials*
+*.secret
+secrets/
+labsuser*
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.python-version
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# ===== Local data, databases and uploads =====
+data/
+pgdata/
+postgres-data/
+*.sqlite3
+*.db
+*.dump
+*.sql.gz
+uploads/
+backups/
+
+# ===== Docker =====
+docker-compose.override.yml
+compose.override.yaml
+
+# ===== Script outputs and logs =====
+*.log
+logs/
+*.tmp
+tmp/
+scripts/output/
+scripts/state/
+
+# ===== OS and editors =====
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
