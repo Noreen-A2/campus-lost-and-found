@@ -1,4 +1,3 @@
-
 # AWS EBS Storage Runbook
 
 **Issue:** #9 — Encrypted EBS data volume, mount, snapshot and restore  

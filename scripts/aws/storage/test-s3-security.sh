@@ -10,6 +10,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
     exit 1
 fi
 
+# shellcheck disable=SC1090
 source "$ENV_FILE"
 
 REGION="${AWS_REGION:-us-east-1}"

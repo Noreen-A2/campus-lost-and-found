@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 
 set -euo pipefail
@@ -21,6 +20,7 @@ fi
 
 # Load project configuration.
 set -a
+# shellcheck disable=SC1090
 source "$ENV_FILE"
 set +a
 
