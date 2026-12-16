@@ -1,0 +1,5 @@
+# Azure networking & compute (Jana, issue #26)
+
+Run scripts from a Bash shell with Azure CLI logged in (`az login`) and an active Azure for Students subscription selected (`az account set --subscription ...`). Set values in untracked repository-root `infra.env` using `infra.env.example`. Run in order: `01-check-vm-skus.sh`, `02-create-network.sh`, `03-create-vm.sh`, `04-verify.sh`.
+
+The default VM is `Standard_B1s` as a low-cost Linux demo candidate; first confirm availability with script 01 and quota/subscription eligibility. If unavailable, choose an available small burstable B-series size and record the actual size, region and reason in the report. Ubuntu 24.04 LTS is selected for parity with AWS Ubuntu 24.04. The public subnet is attached to an NSG allowing TCP 80/443 and admin `/32` SSH; the private subnet is created without public VM attachment. Azure VM creation is a billable action. Delete the entire resource group after screenshots/video: `az group delete --name "$AZURE_RG" --yes --no-wait` (coordinate before running).
