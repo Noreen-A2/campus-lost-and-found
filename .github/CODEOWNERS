@@ -11,7 +11,9 @@
 
 # Area owners
 /app/                               @HanaElanshassy @Noreen-A2
-/mcp_server/                        @HanaElanshassy @alihassan78e @Noreen-A2
+/mcp_server/                        @alihassan78e @Noreen-A2
+/app/routes/agent.py                @maryamsamehhh @Noreen-A2
+/app/templates/assistant.html       @maryamsamehhh @Noreen-A2
 /tests/local/                       @HanaElanshassy @Noreen-A2
 /Dockerfile                         @alihassan78e @Noreen-A2
 /.dockerignore                      @alihassan78e @Noreen-A2

@@ -1,6 +1,6 @@
 # mcp_server/ — Remote MCP server (AI Agent & MCP bonus)
 
-**Owners:** Hana (`server.py`), Ali (`Dockerfile`) · **Branch:** `feat/mcp-agent` · **Milestone:** M6
+**Owner:** Ali (`server.py`, `Dockerfile`, `requirements.txt`); API contract from Hana's `/api/v1` · **Branch:** `feat/mcp-agent` · **Milestone:** M6
 
 Planned files: `server.py`, `Dockerfile`, `requirements.txt`.
 

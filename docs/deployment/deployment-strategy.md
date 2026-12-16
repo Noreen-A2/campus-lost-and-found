@@ -4,7 +4,7 @@
 
 ## 1. Execution model: GitHub-first, single-account execution
 
-All AWS work runs in **one AWS Academy Learner Lab account**, operated by Noreen.
+All AWS work runs in **one AWS Academy Learner Lab account owned by Noreen**. She is the only person who runs live AWS steps.
 
 ```
  Teammate (local)                     GitHub                         Noreen (AWS Learner Lab)
@@ -48,13 +48,14 @@ Credentials rule: Learner Lab credentials, Azure keys, DuckDNS token, LLM keys a
 |------|----------|---------|
 | Parallel GitHub sprint | Hana, Jana, Nour, Ali, Maryam | `AzureBlobStorage` + SAS; VNet/VM, Managed Disk/Blob/RBAC, Docker guide, `az` scripts |
 | **Azure Sync** | Azure Operator | VNet/NSG/VM, Managed Disk + snapshot recovery, Blob/SAS, least-privilege RBAC, Docker Compose, 3+ `az` commands |
-| **Exit Gate 2** | Noreen | 4–6 page report + 5–8 min video; `az group delete` right after filming → tag `v1.1-azure-bonus` |
+| Report | Jana + Nour draft, Noreen final edit | 4–6 page AWS–Azure report from hands-on notes |
+| **Exit Gate 2** | Noreen | Report + 5–8 min video; `az group delete` right after filming → tag `v1.1-azure-bonus` |
 
 ### Phase 3: AI Agent & MCP bonus (~25%)
 
 | Step | Who runs | Content |
 |------|----------|---------|
-| Parallel GitHub sprint | Hana, Jana, Ali, Maryam, Nour | `/api/v1`, `mcp_server/`, `/assistant`; DuckDNS + 443 SG script; `compose.mcp.yaml` + Caddy; DuckDNS refresh; security audit |
+| Parallel GitHub sprint | Hana, Ali, Maryam, Jana, Nour | Hana `/api/v1`; Ali `mcp_server/` + `compose.mcp.yaml` + Caddy; Maryam `/assistant` agent + DuckDNS refresh; Jana DuckDNS + 443 SG script; Nour security audit |
 | **AWS Sync 3** | Noreen + Jowairya (remote) | SG → 443 + admin SSH; `docker compose -f compose.yaml -f compose.mcp.yaml up -d`; remote tests for agent, Claude, Codex, 401/403; MCP video |
 | **Exit Gate 3** | Noreen | MCP diagram, README, 4-scene video with tokens hidden → tag `v1.2-mcp-bonus` |
 

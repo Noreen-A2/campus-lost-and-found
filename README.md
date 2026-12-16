@@ -136,13 +136,13 @@ Authoritative diagrams live in [`docs/architecture/`](docs/architecture/).
 
 ```
 campus-lost-and-found/
-├── app/                        # FastAPI app (Hana)
+├── app/                        # FastAPI app (Hana; routes/agent.py + assistant.html by Maryam)
 │   ├── main.py, config.py, database.py, models.py, auth.py, validation.py, storage.py
 │   ├── services/reports.py     #   business logic
 │   ├── routes/                 #   pages.py, api.py, agent.py, health.py
 │   ├── templates/              #   base, index, submit, detail, assistant
 │   └── static/
-├── mcp_server/                 # MCP server: server.py, Dockerfile, requirements.txt (Hana, Ali)
+├── mcp_server/                 # MCP server: server.py, Dockerfile, requirements.txt (Ali)
 ├── scripts/
 │   ├── aws/network/            # VPC, subnets, EC2, SG, boundary tests, 443 SG (Jana)
 │   ├── aws/storage/            # LabRole checks, EBS, S3 (Nour)
@@ -161,7 +161,7 @@ campus-lost-and-found/
 │   ├── docker/                 # optimization benchmarks, Azure deployment guide (Ali)
 │   ├── cost/                   # pricing estimate, credit tracker (Maryam)
 │   ├── evidence/{aws,azure,mcp}/  # redacted logs & screenshots from live runs (Noreen, Azure Operator)
-│   └── reports/                # core report, AWS–Azure report, contribution log (Jowairya, Noreen)
+│   └── reports/                # core report (Jowairya), AWS–Azure report (Jana + Nour draft, Noreen final), contribution log
 ├── Dockerfile, .dockerignore, compose.yaml   # core stack (Ali, to be added)
 ├── compose.mcp.yaml, Caddyfile               # MCP bonus overlay (Ali, placeholders now)
 ├── .env.example                # app/container settings, no secrets
@@ -174,16 +174,16 @@ campus-lost-and-found/
 
 ## 5. Team, responsibilities and cloud execution model
 
-All AWS work runs in **one AWS Academy Learner Lab account operated by Noreen**. Teammates write and test their code, scripts and configs locally and push them to their branch. Noreen pulls them, runs them in the lab, and commits redacted logs and screenshots to `docs/evidence/`. One teammate with Azure for Students (recommended: **Jana**) is the **single Azure Operator** inside one Resource Group. Jowairya runs public and remote tests (browser, Claude, Codex, 401/403) from her own laptop.
+All AWS work runs in **one AWS Academy Learner Lab account: Noreen's own**. No other member uses AWS directly. Teammates write and test their code, scripts and configs locally and push them to their branch. Noreen pulls them, runs them in the lab, and commits redacted logs and screenshots to `docs/evidence/`. One teammate with Azure for Students (recommended: **Jana**) is the **single Azure Operator** inside one Resource Group. Jowairya runs public and remote tests (browser, Claude, Codex, 401/403) from her own laptop.
 
 | Member | ID | Lead area | Branch | Builds and pushes | Live cloud execution |
 |--------|----|-----------|--------|-------------------|----------------------|
-| Noreen Osama Youssry Abdelwahab | 23102386 | Solution Architect & Integrator | `main` (reviews, tags) | Core, Azure and MCP diagrams; 3 cited trade-offs; AWS–Azure report | **Single AWS operator**: all live AWS steps, deployment, logs, teardown |
-| Jana Mohamed Elghanam | 23101867 | Compute & Networking | `infra/network` | AWS VPC/EC2/SG and boundary scripts; Azure VNet/VM; DuckDNS; 443 SG script | AWS run by Noreen; **recommended Azure Operator** |
-| Nour Ahmed Rashad | 23101495 | Identity & Storage | `infra/storage-iam` | LabRole matrix, policy, EBS/S3 scripts; Azure Disk/Blob/RBAC; MCP security audit | AWS by Noreen; Azure by Azure Operator |
-| Hana Sherif Abdelmoniem Mohamed Elanshassy | 23101499 | Application Development | `feat/application` | FastAPI app, UI, DB, storage layer (local/S3/Azure), API, MCP server, AI agent | Deployed by Noreen (AWS) and Azure Operator |
-| Ali Hassan Hezema | 23101422 | Docker & Deployment | `feat/docker` | Dockerfile, Compose, 2 optimizations, Caddy HTTPS, MCP stack | Deployed by Noreen and Azure Operator |
-| Maryam Mohamed Sameh | 23101479 | Automation & Cost | `infra/automation` | AWS/Azure CLI ops, S3 DB dumps, DuckDNS refresh, cost, teardown | Executed by Noreen and Azure Operator |
+| Noreen Osama Youssry Abdelwahab | 23102386 | Solution Architect & Integrator | `main` (reviews, tags) | Core, Azure and MCP diagrams; 3 cited trade-offs; final edit of the AWS–Azure report | **Single AWS operator (her own account)**: all live AWS steps, deployment, logs, teardown |
+| Jana Mohamed Elghanam | 23101867 | Compute & Networking | `infra/network` | AWS VPC/EC2/SG and boundary scripts; Azure VNet/VM; DuckDNS; 443 SG script; co-drafts AWS–Azure report | AWS run by Noreen; **recommended Azure Operator** |
+| Nour Ahmed Rashad | 23101495 | Identity & Storage | `infra/storage-iam` | LabRole matrix, policy, EBS/S3 scripts; Azure Disk/Blob/RBAC; MCP security audit; co-drafts AWS–Azure report | AWS by Noreen; Azure by Azure Operator |
+| Hana Sherif Abdelmoniem Mohamed Elanshassy | 23101499 | Application Development | `feat/application` | FastAPI app, UI, DB, storage layer (local/S3/Azure Blob adapter), scoped `/api/v1` | Deployed by Noreen (AWS) and Azure Operator |
+| Ali Hassan Hezema | 23101422 | Docker & Deployment | `feat/docker` | Dockerfile, Compose, 2 optimizations, **MCP server** (`mcp_server/`), Caddy HTTPS, `compose.mcp.yaml` | Deployed by Noreen and Azure Operator |
+| Maryam Mohamed Sameh | 23101479 | Automation & Cost | `infra/automation` | AWS/Azure CLI ops, S3 DB dumps, DuckDNS refresh, cost, teardown, **in-app `/assistant` AI agent** | Executed by Noreen and Azure Operator |
 | Jowairya Mohamed Fahmy Mohamed Kassem | 23101379 | Testing & Documentation | `docs/testing` | T1–T8 tests, READMEs, reports, Git log, Azure & MCP demo videos | Internal AWS tests by Noreen; public & MCP tests by Jowairya |
 
 Shared bonus branches: `feat/azure-bonus` and `feat/mcp-agent` (team). Tasks, dependencies and acceptance criteria are tracked as **GitHub Issues** grouped into **milestones**.

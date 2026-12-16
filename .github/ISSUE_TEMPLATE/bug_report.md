@@ -13,7 +13,7 @@ labels: ["type:bug"]
 1.
 
 ## Environment
-- ENV_NAME (local / dev-<member> / shared):
+- Where (local / AWS lab / Azure VM):
 - Commit SHA:
 
 ## Logs / evidence (redact account IDs, IPs, secrets)

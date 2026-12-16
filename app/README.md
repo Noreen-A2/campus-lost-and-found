@@ -1,6 +1,6 @@
 # app/ — FastAPI application
 
-**Owner:** Hana · **Branches:** `feat/application` (core), `feat/azure-bonus`, `feat/mcp-agent`
+**Owner:** Hana (agent files: Maryam) · **Branches:** `feat/application` (core), `feat/azure-bonus`, `feat/mcp-agent`
 
 Planned files (created by the owner, not yet implemented):
 
@@ -17,8 +17,8 @@ Planned files (created by the owner, not yet implemented):
 | `routes/pages.py` | Web pages |
 | `routes/health.py` | `GET /health` (`SELECT 1`; 200 / 503) |
 | `routes/api.py` | `/api/v1/*` scoped JSON API (MCP bonus) |
-| `routes/agent.py` | `/assistant` AI agent, only when `MCP_ENABLED=true` |
-| `templates/` | `base.html`, `index.html`, `submit.html`, `detail.html`, `assistant.html` |
+| `routes/agent.py` | `/assistant` AI agent, only when `MCP_ENABLED=true` (**Maryam**) |
+| `templates/` | `base.html`, `index.html`, `submit.html`, `detail.html` (Hana); `assistant.html` (Maryam) |
 | `static/` | CSS |
 
 Rules: no credentials in code; boto3 default credential chain (LabRole); edit code shown once and stored as SHA-256; photos proxied with `Cache-Control: no-store`. Unit tests go in `tests/local/`.

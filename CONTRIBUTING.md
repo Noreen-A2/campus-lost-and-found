@@ -16,7 +16,7 @@ Each member owns one **area branch**. Bonus work happens on two shared team bran
 | `infra/automation` | Maryam | AWS CLI ops scripts, S3 `pg_dump`/restore, teardown, cost tracking |
 | `docs/testing` | Jowairya | T1–T8 scripts, master README, reports, Git contribution log |
 | `feat/azure-bonus` | Team | Azure Blob + SAS adapter, Azure scripts, comparative report assets |
-| `feat/mcp-agent` | Team | Scoped API, MCP server, `/assistant` agent, Caddy HTTPS, `compose.mcp.yaml` |
+| `feat/mcp-agent` | Team | Scoped API (Hana), MCP server + Caddy + `compose.mcp.yaml` (Ali), `/assistant` agent (Maryam) |
 
 Rules:
 
