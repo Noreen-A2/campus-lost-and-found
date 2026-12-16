@@ -32,11 +32,29 @@ DATA_SNAPSHOT_ID="${DATA_SNAPSHOT_ID:-}"
 RESTORE_DEVICE_NAME="/dev/sdg"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M)"
 RESTORE_VOLUME_NAME="${PROJECT}-${ENV_NAME}-ebs-data-restore-${TIMESTAMP}"
+RESTORE_VOLUME_ID=""
 
 fail() {
     echo "ERROR: $*" >&2
     exit 1
 }
+
+# Report the restored volume ID if a command fails after volume creation.
+on_error() {
+    local exit_status=$?
+
+    if [[ -n "$RESTORE_VOLUME_ID" ]]; then
+        echo >&2
+        echo "ERROR: Restore operation failed after volume creation." >&2
+        echo "Restored volume ID: $RESTORE_VOLUME_ID" >&2
+        echo "The volume was NOT automatically deleted." >&2
+        echo "Inspect its state and attachment in the AWS Console before taking action." >&2
+    fi
+
+    exit "$exit_status"
+}
+
+trap on_error ERR
 
 command -v aws >/dev/null 2>&1 || fail "AWS CLI is not installed."
 command -v jq >/dev/null 2>&1 || fail "jq is required. Install it before running this script."
@@ -164,6 +182,9 @@ ATTACHED_INSTANCE="$(jq -r '.[3]' <<< "$RESTORE_INFO")"
 
 [[ "$ATTACHED_INSTANCE" == "$INSTANCE_ID" ]] || fail \
     "Restored volume is not attached to the expected instance."
+
+# All restore and verification steps completed successfully.
+trap - ERR
 
 echo
 echo "Restore volume created and attached successfully."
