@@ -1,23 +1,35 @@
-# Default reviewer: Solution Architect / team lead
+# Default reviewer: Solution Architect / integrator
 *                                   @Noreen-A2
 
 # Shared contracts: Solution Architect must review
 /docs/integration/                  @Noreen-A2
 /docs/conventions/                  @Noreen-A2
 /docs/architecture/                 @Noreen-A2
+/docs/deployment/                   @Noreen-A2
 /.env.example                       @Noreen-A2
+/infra.env.example                  @Noreen-A2
 
 # Area owners
-/app/                               @HanaElanshassy
-/docker/                            @alihassan78e
+/app/                               @HanaElanshassy @Noreen-A2
+/mcp_server/                        @HanaElanshassy @alihassan78e @Noreen-A2
+/tests/local/                       @HanaElanshassy @Noreen-A2
+/Dockerfile                         @alihassan78e @Noreen-A2
+/.dockerignore                      @alihassan78e @Noreen-A2
 /compose.yaml                       @alihassan78e @Noreen-A2
-/infra/                             @jana111444
-/scripts/                           @maryamsamehhh
-/docs/cost/                         @maryamsamehhh
-/tests/                             @jowairyakassem
-/docs/report/                       @jowairyakassem
+/compose.mcp.yaml                   @alihassan78e @Noreen-A2
+/Caddyfile                          @alihassan78e @Noreen-A2
+/docs/docker/                       @alihassan78e @Noreen-A2
+/scripts/aws/network/               @jana111444 @Noreen-A2
+/scripts/azure/network/             @jana111444 @Noreen-A2
+/scripts/aws/ops/                   @maryamsamehhh @Noreen-A2
+/scripts/azure/ops/                 @maryamsamehhh @Noreen-A2
+/docs/cost/                         @maryamsamehhh @Noreen-A2
+/tests/aws/                         @jowairyakassem @Noreen-A2
+/docs/reports/                      @jowairyakassem @Noreen-A2
 
 # TODO(team lead): Nour is not a collaborator yet. Replace the placeholder
 # with Nour's GitHub username and remove the leading '#'.
-# /iam/                             @<nour-github-username>
-# /storage/                         @<nour-github-username>
+# /scripts/aws/storage/             @<nour-github-username> @Noreen-A2
+# /scripts/azure/storage/           @<nour-github-username> @Noreen-A2
+# /docs/iam/                        @<nour-github-username> @Noreen-A2
+# /docs/security/                   @<nour-github-username> @Noreen-A2

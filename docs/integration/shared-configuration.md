@@ -1,141 +1,156 @@
 # Shared technical configuration and integration requirements
 
-**Owner:** Solution Architect (Noreen). Changes need the Solution Architect's review because every area depends on this file.
+**Owner:** Noreen (Solution Architect & Integrator). Changes need Noreen's review because every area depends on this file.
 
-This file is the **contract** between areas. If your work needs a value that differs from what is written here, open a PR that updates this file first.
+This is the **contract** between areas, taken from the Full Project Plan (section 3). If your work needs a different value, open a PR that updates this file first.
 
 ---
 
-## 1. Fixed platform values
+## 1. Fixed platform values (AWS core)
 
 | Item | Value | Used by |
 |------|-------|---------|
-| AWS region | `us-east-1` | All |
-| Availability Zone | `us-east-1a` | Network, compute, EBS |
-| VPC CIDR | `10.20.0.0/16` | Network |
-| Public subnet CIDR | `10.20.1.0/24` (us-east-1a) | Network, compute |
-| Reserved for future private subnet | `10.20.2.0/24` (not created in MVP) | Network |
-| EC2 instance type | `t3.micro` (2 vCPU, 1 GiB RAM) | Compute |
-| AMI | Ubuntu Server 24.04 LTS (x86_64), latest Canonical AMI in us-east-1 looked up at launch, not hard-coded | Compute, scripts |
-| Root volume | 16 GB gp3, encrypted | Compute |
-| Data volume | 5 GB gp3, encrypted, same AZ as EC2 | EBS |
-| Data mount point | `/mnt/data` (ext4, mounted by UUID in `/etc/fstab` with `nofail`) | EBS, Docker |
-| Database data directory | `/mnt/data/postgres` | EBS, Docker |
-| Instance metadata | IMDSv2 required, `http-put-response-hop-limit = 2` | Compute, app |
-| Instance profile | `LabInstanceProfile` (role `LabRole`) | IAM, compute, app |
-| Elastic IP / NAT Gateway | **Not used** | Network, cost |
+| AWS account | One AWS Academy Learner Lab, operated by Noreen | All |
+| Region / AZ | `us-east-1` / `us-east-1a` | All |
+| VPC | `10.0.0.0/16` | Jana |
+| Public subnet | `10.0.1.0/24`, route `0.0.0.0/0` → IGW, auto-assign public IPv4 | Jana |
+| Private subnet | `10.0.2.0/24`, **no** IGW route | Jana |
+| NAT Gateway / Elastic IP | **None** | Jana, Maryam |
+| S3 Gateway Endpoint | Optional, only with instructor approval | Jana |
+| EC2 | Ubuntu 24.04 LTS, `t3.micro` (1 GiB RAM), public subnet | Jana |
+| Root volume | 16 GB gp3, encrypted | Jana |
+| Metadata | IMDSv2 required, hop limit **2** (containers can reach LabRole) | Jana |
+| Instance profile | `LabInstanceProfile` (role `LabRole`) | Nour |
+| Data volume | 5 GB gp3, encrypted, us-east-1a, ext4, mounted at `/mnt/data` via `/etc/fstab` | Nour |
+| Database directory | `/mnt/data/postgres` | Nour, Ali |
+| S3 bucket | Private: Block Public Access, versioning, SSE-S3, TLS-only policy, 30-day noncurrent-version expiry | Nour |
 
 ## 2. Network and ports
 
-| Flow | Port | Allowed? |
-|------|------|----------|
-| Internet → EC2 (HTTP) | TCP 80 | Allowed from `0.0.0.0/0` |
-| Team → EC2 (SSH) | TCP 22 | Allowed **only** from team members' current public IP /32 (or use EC2 Instance Connect) |
-| Internet → EC2 (PostgreSQL) | TCP 5432 | **Blocked**: not in security group and not published by Docker |
-| Host port 80 → app container | 80 → 8000 | Published |
-| app → db (Compose internal network) | 5432 | Internal bridge network only |
-| EC2 → S3 | HTTPS 443 | Via IGW, or S3 gateway endpoint if instructor approves |
+| Flow | Port | Core | MCP phase |
+|------|------|------|-----------|
+| Internet → EC2 HTTP | 80 | Allowed | **Closed** (replaced by 443) |
+| Internet → EC2 HTTPS | 443 | Closed | Allowed (Caddy) |
+| Admin → EC2 SSH | 22 | Admin /32 only | Admin /32 only |
+| Internet → PostgreSQL | 5432 | **Blocked** (no SG rule, not published) | Blocked |
+| Internet → MCP server | 8001 | Not published | Not published (internal behind Caddy) |
+| Host → app container | 80 → 8000 | Published | Not published (Caddy routes `/` → `app:8000`) |
+| app → db | 5432 | Internal Docker network | Internal |
+| mcp → app | 8000 | n/a | Internal: `http://app:8000/api/v1/*` |
 
-Boundary tests must prove the allowed rows work and the blocked rows fail.
+## 3. Containers
 
-## 3. Containers (Docker Compose)
+| Service | Image | Port | User | Health check | Restart | Compose file |
+|---------|-------|------|------|--------------|---------|--------------|
+| `app` | `python:3.12-slim` | 8000 (host 80 in core) | non-root | `GET /health` | `unless-stopped` | `compose.yaml` |
+| `db` | `postgres:16-alpine` | 5432 unpublished | postgres | `pg_isready` | `unless-stopped` | `compose.yaml` |
+| `mcp` | `python:3.12-slim` | 8001 internal | non-root | TBD by Ali/Hana | `unless-stopped` | `compose.mcp.yaml` |
+| `caddy` | Caddy with DuckDNS DNS plugin | 443 | — | — | `unless-stopped` | `compose.mcp.yaml` |
 
-| Service | Image base | Container port | Host port | User | Restart | Health check |
-|---------|-----------|----------------|-----------|------|---------|--------------|
-| `app` | `python:3.12-slim` (final choice documented in the base-image ADR) | 8000 | 80 | non-root (`appuser`, UID 10001) | `unless-stopped` | `GET /healthz` returns 200 |
-| `db` | `postgres:16` (or `postgres:16-alpine`) | 5432 | **none** | `postgres` | `unless-stopped` | `pg_isready -U $POSTGRES_USER -d $POSTGRES_DB` |
-
-- Compose file name: `compose.yaml` in the repository root.
-- Networks: one internal bridge network named `backend`; only `app` publishes a port.
-- `app` must `depends_on: db` with `condition: service_healthy`.
-- Memory limits are required (total must fit 1 GiB RAM with the OS): suggested starting point `app` 256 MiB, `db` 384 MiB. Ali tunes and documents the final values.
-- Volume: `${POSTGRES_DATA_DIR}:/var/lib/postgresql/data` (bind mount).
+- App command: `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
+- `db` bind mount: `/mnt/data/postgres:/var/lib/postgresql/data`.
+- Memory limits are required; the whole stack (including `mcp` and `caddy` in Phase 3) must fit **1 GiB RAM**. Optional 1 GB swap for builds on t3.micro (Ali documents it).
+- **Core independence:** `docker compose up` (core file only) needs no AWS keys, Azure credentials, LLM keys or MCP containers. MCP is added with `docker compose -f compose.yaml -f compose.mcp.yaml up -d`.
 
 ## 4. Environment variables
 
-All variables are listed in [`.env.example`](../../.env.example). The app must read configuration **only** from environment variables.
+### 4.1 Application (`.env`, from [`.env.example`](../../.env.example))
 
-| Variable | Example | Consumer | Notes |
-|----------|---------|----------|-------|
-| `ENV_NAME` | `dev-hana`, `shared` | scripts, naming | See naming convention |
-| `APP_ENV` | `development` / `production` | app | |
-| `LOG_LEVEL` | `info` | app | |
-| `APP_PORT` | `8000` | app, Dockerfile | Container port |
-| `HOST_HTTP_PORT` | `80` | compose | Host port |
-| `WEB_CONCURRENCY` | `1` | app | Uvicorn workers |
-| `APP_SECRET_KEY` | random | app | Never committed |
-| `MAX_UPLOAD_BYTES` | `5242880` | app | 5 MB limit |
-| `ALLOWED_IMAGE_TYPES` | `image/jpeg,image/png` | app | Checked by magic bytes, not only by extension/header |
-| `POSTGRES_HOST` | `db` | app | Compose service name |
-| `POSTGRES_PORT` | `5432` | app | |
-| `POSTGRES_DB` | `lostfound` | app, db | |
-| `POSTGRES_USER` | `lostfound_app` | app, db | |
-| `POSTGRES_PASSWORD` | secret | app, db | Never committed |
-| `POSTGRES_DATA_DIR` | `/mnt/data/postgres` | compose | Bind mount source |
-| `AWS_REGION` / `AWS_DEFAULT_REGION` | `us-east-1` | app, scripts | |
-| `S3_BUCKET_NAME` | `clf-shared-photos-123456789012` | app, scripts | From naming convention |
-| `S3_PHOTO_PREFIX` | `reports/` | app | |
-| `S3_BACKUP_PREFIX` | `backups/db/` | scripts | |
-| `PRESIGNED_URL_TTL_SECONDS` | `300` | app/tests | Storage-test demo only |
-| `AWS_PROFILE` | empty on EC2 | app (local only) | Never set access keys |
+| Variable | Section | Purpose |
+|----------|---------|---------|
+| `DATABASE_URL` | Core | PostgreSQL 16 connection string to `db:5432` |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Core | DB initialisation |
+| `STORAGE_BACKEND` | Core | `local`, `s3` or `azure_blob` |
+| `LOCAL_STORAGE_DIR` | Core | Writable non-root path, e.g. `/tmp/uploads` |
+| `MAX_UPLOAD_MB` | Core | `5` |
+| `COORDINATOR_CODE` | Core | Optional passphrase to close resolved reports |
+| `AWS_REGION` | Core | `us-east-1` |
+| `S3_BUCKET_NAME` | Core | Private bucket (LabRole, no static keys) |
+| `AZURE_STORAGE_CONNECTION_STRING` | Azure | Blank in the example; set only on the Azure VM |
+| `AZURE_STORAGE_CONTAINER` | Azure | `lostfound-photos` |
+| `MCP_ENABLED` | MCP | Default `false`; `true` enables `/assistant` |
+| `MCP_SERVER_URL` | MCP | `http://mcp:8001/mcp` |
+| `APP_INTERNAL_URL` | MCP | `http://app:8000` |
+| `LLM_API_KEY`, `LLM_MODEL` | MCP | LLM provider for the in-app agent |
+| `API_TOKENS_JSON` | MCP | Bearer token → role map: `readonly`, `student_a`, `student_b`, `coordinator` |
 
-## 5. Application interface contract
+### 4.2 Scripts (`infra.env`, from [`infra.env.example`](../../infra.env.example))
+
+Region, AZ, CIDRs, admin IP /32, instance/volume/bucket IDs, DuckDNS domain and token, Azure names. Every script loads this file; nothing is hard-coded.
+
+## 5. PostgreSQL schema: `reports`
+
+| Column | Type | Rules |
+|--------|------|-------|
+| `id` | `SERIAL` PK | Readable report ID shown to the user |
+| `report_type` | `VARCHAR(10)` | Required: `lost` or `found` |
+| `title` | `VARCHAR(120)` | Required |
+| `description` | `TEXT` | Required |
+| `campus_location` | `VARCHAR(100)` | Required |
+| `item_date` | `DATE` | Required |
+| `contact_note` | `VARCHAR(200)` | Optional, synthetic; redacted for the `readonly` token |
+| `photo_s3_key` | `VARCHAR(255)` | `reports/{id}/photo` (same key on replace → new version) |
+| `photo_content_type` | `VARCHAR(50)` | `image/jpeg` or `image/png` |
+| `edit_code_hash` | `VARCHAR(64)` | SHA-256 of the 8-character edit code |
+| `owner_id` | `VARCHAR(64)` | `NULL` for web posts; token's user ID for MCP posts |
+| `status` | `VARCHAR(16)` | `open` (default) or `claimed` |
+| `created_at`, `updated_at` | `TIMESTAMP` | UTC |
+
+## 6. Application interfaces
+
+### 6.1 Web (core)
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET` | `/` | Home / search page (filters: `q`, `location`, `type`, `status`) |
-| `GET` | `/reports/new` | Report form |
-| `POST` | `/reports` | Create report (multipart form with optional photo) → shows report ID and edit code |
-| `GET` | `/reports/{report_id}` | Report detail |
-| `GET` | `/reports/{report_id}/photo` | Streams the photo from S3 through LabRole |
-| `POST` | `/reports/{report_id}/photo` | Replace photo (requires edit code) → new S3 object version, same key |
-| `POST` | `/reports/{report_id}/claim` | Mark as claimed (requires edit code) |
-| `GET` | `/healthz` | Liveness: returns `{"status":"ok"}` and 200 |
-| `GET` | `/readyz` | Readiness: checks DB connection (and optionally S3 `HeadBucket`) |
+| GET | `/` | Browse/search grid (`q` ILIKE, `location`, `type`, `status` default `open`) |
+| GET/POST | `/submit` | Report form; shows report ID and edit code **once** |
+| GET | `/reports/{id}` | Detail page |
+| GET | `/reports/{id}/photo` | Photo proxied from storage, `Cache-Control: no-store` |
+| POST | `/reports/{id}/photo` | Replace photo (edit code) |
+| POST | `/reports/{id}/claim` | Mark claimed (edit code or `COORDINATOR_CODE`) |
+| GET | `/health` | `SELECT 1` on PostgreSQL: 200 healthy, 503 unhealthy |
 
-Error rules: invalid type or size returns **HTTP 400/413** with a user-friendly message; a wrong edit code returns **403**.
+Upload rules: stream at most `MAX_UPLOAD_MB` (413 above), magic-byte check for JPEG/PNG (400 otherwise). Wrong edit code: 403.
 
-## 6. Data contract
+### 6.2 Scoped JSON API (MCP bonus)
 
-### PostgreSQL table `reports` (initial schema, owned by the app; changes via PR)
+`Authorization: Bearer <token>` required. 401 for missing/invalid token, 403 for unauthorized writes or cross-user edits.
 
-| Column | Type | Notes |
+| Method | Path | Roles |
 |--------|------|-------|
-| `id` | `UUID` primary key | Report ID shown to the user |
-| `type` | `TEXT` check in (`lost`, `found`) | |
-| `title` | `TEXT` not null | Short item name |
-| `description` | `TEXT` | |
-| `campus_location` | `TEXT` not null | From a fixed list of campus locations |
-| `event_date` | `DATE` not null | Date lost/found |
-| `contact_note` | `TEXT` null | Synthetic only |
-| `photo_s3_key` | `TEXT` null | e.g. `reports/<id>/photo` |
-| `photo_content_type` | `TEXT` null | `image/jpeg` or `image/png` |
-| `status` | `TEXT` check in (`open`, `claimed`, `closed`) default `open` | |
-| `edit_code_hash` | `TEXT` not null | Hash only, never plain text |
-| `created_at` / `updated_at` | `TIMESTAMPTZ` | |
+| GET | `/api/v1/reports` | all (contact note redacted for `readonly`) |
+| GET | `/api/v1/reports/{id}` | all |
+| POST | `/api/v1/reports` | `student_a`, `student_b`, `coordinator` (sets `owner_id`) |
+| POST | `/api/v1/reports/{id}/claim` | owner or `coordinator` |
 
-### S3 layout (bucket `clf-<env>-photos-<account-id>`)
+### 6.3 MCP server tools (`/mcp`, Streamable HTTP)
 
-| Prefix | Content | Notes |
-|--------|---------|-------|
-| `reports/<report_id>/photo` | Report photo | Replacing a photo overwrites the **same key** so versioning keeps history |
-| `backups/db/<YYYYMMDDTHHMMSSZ>.dump` | `pg_dump -Fc` output | Uploaded by backup script |
-| `test/` | Storage-test artifacts | Deleted at teardown |
+| Tool | Kind | Calls |
+|------|------|-------|
+| `search_reports` | read | `GET /api/v1/reports` |
+| `get_report_details` | read | `GET /api/v1/reports/{id}` |
+| `create_report` | write | `POST /api/v1/reports` |
+| `mark_report_claimed` | write | `POST /api/v1/reports/{id}/claim` |
 
-Bucket settings (all required): Block Public Access (all four), versioning **enabled**, default encryption SSE-S3, bucket policy denying `aws:SecureTransport = false`, lifecycle rule expiring **noncurrent versions after 30 days**.
+The MCP server forwards the caller's Bearer token, **never** connects to PostgreSQL, and logs `tool_name`, caller and status without tokens. The in-app agent discovers tools with `list_tools()` at runtime and treats tool output as untrusted.
 
-## 7. Integration hand-offs
+## 7. Object storage layout
 
-| From | To | What is handed over |
-|------|----|---------------------|
-| Jana (network/compute) | Nour, Ali, Maryam | VPC/subnet/SG IDs, instance ID, how to get the current public IP |
-| Nour (IAM/storage) | Hana, Ali, Maryam | Bucket name, confirmed LabRole permissions, `/mnt/data` mounted and owned correctly |
-| Hana (app) | Ali | App entry point (`uvicorn ...:app`), `requirements.txt`, health endpoints, required env vars |
-| Ali (Docker) | Jana, Maryam, Jowairya | `compose.yaml`, start/stop commands, image sizes and optimization results |
-| Maryam (automation) | All | Scripts for restart, status, IP check, backup, teardown; cost tracker |
-| All | Jowairya | Evidence for T1–T8, recovery tests, contribution notes |
-| Noreen (architecture) | All | Diagram, workflow mapping, ADRs, updates to this file |
+| Key | Content |
+|-----|---------|
+| `reports/{id}/photo` | Report photo (S3 versioning keeps history) |
+| `backups/db-<timestamp>.sql` | `pg_dump` logical backup (S3 only) |
 
-## 8. Verification test IDs
+Azure Blob container `lostfound-photos` uses the same `reports/{id}/photo` keys.
 
-The proposal defines tests **T1–T8**; Jowairya owns the final list in [`tests/verification/`](../../tests/verification/). Every area must produce the evidence its tests need.
+## 8. Integration hand-offs
+
+| From | To | Hand-off |
+|------|----|----------|
+| Jana | Noreen | `scripts/aws/network/*` + runbook; IDs printed for `infra.env` |
+| Nour | Noreen | `scripts/aws/storage/*`, `docs/iam/*`; bucket name, mount verified |
+| Hana | Ali, Noreen | App entry point, `requirements.txt`, `/health`, env vars; later `/api/v1`, `mcp_server/`, `/assistant` |
+| Ali | Noreen, Azure Operator | `Dockerfile`, `compose.yaml`, `compose.mcp.yaml`, `Caddyfile`, run commands |
+| Maryam | Noreen, Azure Operator | `scripts/aws/ops/*`, `scripts/azure/ops/*`, cost tracker |
+| Jowairya | Noreen | `tests/aws/*` to run inside AWS; runs public/remote tests herself |
+| Noreen / Azure Operator | Everyone | Redacted logs and screenshots in `docs/evidence/` |

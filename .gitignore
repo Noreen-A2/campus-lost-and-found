@@ -2,6 +2,12 @@
 .env
 .env.*
 !.env.example
+infra.env
+*.infra.env
+!infra.env.example
+.codex/
+API_TOKENS*
+*.sas
 *.pem
 *.key
 *.p12
@@ -41,6 +47,7 @@ postgres-data/
 *.sqlite3
 *.db
 *.dump
+*.sql
 *.sql.gz
 uploads/
 backups/

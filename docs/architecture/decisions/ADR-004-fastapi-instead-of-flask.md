@@ -18,5 +18,6 @@ Use **FastAPI** with **Jinja2** templates, served by **Uvicorn**, for the applic
 
 ## Consequences
 - The Application Development task is "Build the FastAPI app".
-- Dependencies include `fastapi`, `uvicorn`, `jinja2`, `python-multipart`, `boto3`, and a PostgreSQL driver (e.g. `psycopg`).
+- Dependencies include `fastapi`, `uvicorn`, `jinja2`, `python-multipart`, `sqlalchemy`, `boto3`, and a PostgreSQL driver (e.g. `psycopg`).
+- The Full Project Plan (December 2026) adopts this as a mandatory ground rule; every final report must use FastAPI.
 - The technical report should note this correction to the proposal.

@@ -1,23 +1,24 @@
 # app/ — FastAPI application
 
-**Owner:** Hana (Application Development) · **Milestone:** M2
+**Owner:** Hana · **Branches:** `feat/application` (core), `feat/azure-bonus`, `feat/mcp-agent`
 
-## Scope
-FastAPI + Jinja2 + boto3 web app: report form, search, S3 photo upload and serving, mark-as-claimed, health checks.
+Planned files (created by the owner, not yet implemented):
 
-## Planned layout (to be created by the owner)
-```
-app/
-├── src/campus_lf/       # Python package (main.py, config.py, db.py, storage.py, routes/, models.py)
-├── templates/           # Jinja2 templates
-├── static/              # CSS
-├── requirements.txt     # Pinned dependencies
-└── tests/               # Unit tests (pytest)
-```
+| File | Purpose |
+|------|---------|
+| `main.py` | FastAPI app factory, routers, templates |
+| `config.py` | Settings from environment variables only (`.env.example`) |
+| `database.py` | SQLAlchemy engine/session for PostgreSQL 16 |
+| `models.py` | `reports` table (see shared contract §5), including `owner_id` |
+| `auth.py` | Bearer token → role mapping from `API_TOKENS_JSON` (MCP bonus) |
+| `validation.py` | Streamed 5 MB limit (413) and JPEG/PNG magic bytes (400) |
+| `storage.py` | `LocalStorage`, `S3Storage` (core), `AzureBlobStorage` (Azure bonus) |
+| `services/reports.py` | All business logic (shared by web, API and agent) |
+| `routes/pages.py` | Web pages |
+| `routes/health.py` | `GET /health` (`SELECT 1`; 200 / 503) |
+| `routes/api.py` | `/api/v1/*` scoped JSON API (MCP bonus) |
+| `routes/agent.py` | `/assistant` AI agent, only when `MCP_ENABLED=true` |
+| `templates/` | `base.html`, `index.html`, `submit.html`, `detail.html`, `assistant.html` |
+| `static/` | CSS |
 
-## Must follow
-- Configuration only from environment variables (see `docs/integration/shared-configuration.md`).
-- Routes and data contract from `docs/integration/shared-configuration.md` sections 5 and 6.
-- Validate uploads by content (magic bytes) and size (≤ 5 MB) on the server.
-- Use the default boto3 credential chain (LabRole on EC2). Never accept or store access keys.
-- Store edit codes hashed.
+Rules: no credentials in code; boto3 default credential chain (LabRole); edit code shown once and stored as SHA-256; photos proxied with `Cache-Control: no-store`. Unit tests go in `tests/local/`.

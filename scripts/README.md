@@ -1,18 +1,12 @@
-# scripts/ — AWS CLI automation
+# scripts/ — AWS and Azure CLI automation
 
-**Owner:** Maryam (Automation & Cost) · **Milestone:** M3
+All scripts follow the conventions in [CONTRIBUTING.md §4](../CONTRIBUTING.md#4-script-conventions-aws-and-azure): `#!/usr/bin/env bash`, `set -euo pipefail`, settings from untracked `infra.env`, clear progress logs, no hard-coded IDs or secrets. AWS scripts are executed by Noreen in the single Learner Lab account; Azure scripts by the Azure Operator.
 
-## Planned scripts (minimum three operations across EC2, EBS, S3)
-| Script | Purpose |
-|--------|---------|
-| `start-instance.sh` | Start the project EC2 instance (found by tags) and wait until running |
-| `get-public-ip.sh` | Print the current public IP / URL after a lab restart |
-| `check-status.sh` | Instance state, EBS attachment, S3 bucket reachability, `/healthz` result |
-| `backup-db.sh` | Create EBS snapshot and upload `pg_dump` to `s3://<bucket>/backups/db/` |
-| `teardown.sh` | Delete all tagged project resources, including S3 object versions (with confirmation prompt) |
-
-## Rules
-- Bash with `set -euo pipefail`; read `ENV_NAME` and region from environment or `.env`.
-- Find resources by tags, never hard-coded IDs.
-- Destructive scripts must ask for confirmation and support a dry run.
-- Shared helpers go in `scripts/lib/`.
+| Folder | Author | Planned scripts |
+|--------|--------|-----------------|
+| `aws/network/` | Jana | VPC + public/private subnets + IGW + route tables, security group, EC2 launch (IMDSv2 hop 2, LabInstanceProfile, 16 GB encrypted root), optional S3 Gateway Endpoint, `boundary-tests.sh`, `update-sg-mcp-https.sh`, console runbook |
+| `aws/storage/` | Nour | `test-denied-iam.sh`, EBS create/attach/format/mount (+ fstab), EBS snapshot/restore test, S3 bucket hardening, same-key versioning + presigned URL test |
+| `aws/ops/` | Maryam | `ec2-restart-and-status.sh` (+ DuckDNS refresh), `ebs-snapshot.sh`, `db-backup-to-s3.sh`, `db-restore-from-s3.sh`, `aws-teardown.sh` |
+| `azure/network/` | Jana | VM SKU check, resource group, VNet (public/private subnets), NSG, Ubuntu 24.04 VM |
+| `azure/storage/` | Nour | Managed Disk attach/mount, disk snapshot + recovery, storage account + private container, SAS URL, RBAC assignment |
+| `azure/ops/` | Maryam | 3+ explained `az` commands across 2+ services, `azure-teardown.sh` |

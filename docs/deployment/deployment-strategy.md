@@ -1,78 +1,89 @@
-# Deployment strategy
+# Deployment strategy and cloud execution model
 
-**Owners:** Solution Architect (Noreen) with Jana (compute and network), Ali (Docker) and Maryam (automation).
+**Owner:** Noreen (Single AWS Account Operator) with Jana (Azure Operator, recommended).
 
-**Status:** Draft. The environment model is still open (see decision D-1).
+## 1. Execution model: GitHub-first, single-account execution
 
-## 1. Context
+All AWS work runs in **one AWS Academy Learner Lab account**, operated by Noreen.
 
-- Each of the seven team members has a **separate AWS Academy Learner Lab** account.
-- Learner Lab sessions last **4 hours**; EC2 stops at session end and gets a **new public IP** on restart.
-- Learner Lab blocks creating custom IAM roles and policies; `LabRole` / `LabInstanceProfile` is used.
-- The team is exploring whether a **shared AWS environment** is possible. The deployment must work either way.
+```
+ Teammate (local)                     GitHub                         Noreen (AWS Learner Lab)
+ ───────────────                      ──────                         ────────────────────────
+ write script/code  ──push branch──▶  PR → review → merge  ──pull──▶ run in lab, capture output
+ bash -n, shellcheck,                                                     │
+ pytest, docker build                 docs/evidence/aws/  ◀──commit── redacted logs & screenshots
+                                      issue comment with result ◀──────┘
+```
 
-## 2. Environment models
+- Teammates never need AWS credentials. They verify syntax and unit tests locally and push clean PRs, which keeps individual Git contribution logs.
+- Noreen runs each script exactly as committed. If something fails, she posts the redacted error on the issue and the author fixes it on their branch.
+- **Azure:** one teammate with Azure for Students (recommended: Jana) is the **single Azure Operator** inside one Resource Group (`rg-clf-bonus`). Evidence goes to `docs/evidence/azure/`.
+- **Remote testing:** Jowairya runs public browser tests, Claude connector tests, Codex CLI tests and 401/403 checks from her own laptop against the live URLs.
 
-### Model A: Per-member labs with one integration lab (default now)
+Credentials rule: Learner Lab credentials, Azure keys, DuckDNS token, LLM keys and Bearer tokens are never shared in chat or committed. Teammates who need to test a live URL receive only the URL and, for MCP tests, a dedicated token over a private channel.
 
-| Environment | Account | Purpose |
-|-------------|---------|---------|
-| `local` | Laptop (Docker Desktop) | App and Compose development, no AWS needed except optional S3 |
-| `dev-<member>` | Each member's own lab | Build and test their own area (e.g. Jana tests the VPC in `dev-jana`) |
-| `shared` | One designated **integration lab** (owner to be decided) | The full stack for demos, T1–T8, snapshots, cost evidence |
+## 2. Learner Lab constraints and mitigations
 
-How the integration lab is operated: the lab owner starts the lab, runs the scripts from this repo and shares only the **public URL** (and, for SSH, adds teammates' public keys to the instance; never share lab credentials or AWS CLI keys).
+| Constraint | Mitigation |
+|-----------|------------|
+| 4-hour session; EC2 stops; public IP changes | `ec2-restart-and-status.sh` restarts, prints new IP, checks `/health`, refreshes DuckDNS |
+| No custom IAM roles/policies | `LabInstanceProfile`/`LabRole`; least-privilege policy documented in `docs/iam/` only |
+| Snapshot restore may be blocked | Record exact error; instructor-approved alternative |
+| Credits | Weekly credit report (Maryam's tracker, Noreen supplies balances) |
 
-### Model B: Shared environment (if approved by the instructor)
+## 3. Phases and sync gates
 
-One account hosts `shared`. Members operate it through the same scripts. Nothing in the code changes: only `ENV_NAME`, the account ID and the bucket name in `.env` and script variables.
+### Phase 1: Core AWS MVP (~50% of schedule)
 
-### Decision D-1 (open): which model
+| Step | Who runs | Scripts / artefacts | Evidence |
+|------|----------|---------------------|----------|
+| Parallel GitHub sprint | All | App + pytest, network/storage/ops scripts, Docker files, tests, diagram, trade-offs | PRs |
+| **AWS Sync 1** | Noreen | `scripts/aws/network/*` (VPC, subnets, IGW, routes, SG, EC2, optional S3 endpoint), `scripts/aws/storage/*` (LabRole, denied IAM, EBS, S3) | `docs/evidence/aws/sync1-*` |
+| **AWS Sync 2** | Noreen | Deploy app with `compose.yaml` (EC2-only `.env`, no AWS keys), `/health`, `docker stats` < 1 GiB; Maryam's restart, snapshot, pg_dump/restore; Jowairya's T1–T8 and recovery tests | `docs/evidence/aws/sync2-*` |
+| **Exit Gate 1** | Noreen | All T1–T8 + dual DB recovery verified → tag `v1.0-core-aws` | |
 
-| Option | Pros | Cons |
-|--------|------|------|
-| A | Works now; everyone practises AWS; isolated mistakes | Resources duplicated; final evidence must come from one lab |
-| B | Single source of truth; one cost tracker | Depends on instructor approval and access sharing rules |
+### Phase 2: Azure bonus (~20%)
 
-Record the decision in `docs/architecture/decisions/` when made.
+| Step | Who runs | Content |
+|------|----------|---------|
+| Parallel GitHub sprint | Hana, Jana, Nour, Ali, Maryam | `AzureBlobStorage` + SAS; VNet/VM, Managed Disk/Blob/RBAC, Docker guide, `az` scripts |
+| **Azure Sync** | Azure Operator | VNet/NSG/VM, Managed Disk + snapshot recovery, Blob/SAS, least-privilege RBAC, Docker Compose, 3+ `az` commands |
+| **Exit Gate 2** | Noreen | 4–6 page report + 5–8 min video; `az group delete` right after filming → tag `v1.1-azure-bonus` |
 
-## 3. Portability rules (apply to both models)
+### Phase 3: AI Agent & MCP bonus (~25%)
 
-1. All infrastructure is created by scripts or documented CLI commands in this repo, never only in the console.
-2. No account ID, IP, AMI ID or resource ID is hard-coded; scripts look them up by **tags** and `ENV_NAME`.
-3. Credentials come only from `LabRole` (on EC2) or the member's own lab CLI session (on a laptop). Nothing is committed.
-4. Each script is idempotent where possible (safe to run twice).
-5. Every resource carries the tags in [aws-naming.md](../conventions/aws-naming.md) so teardown can find it.
+| Step | Who runs | Content |
+|------|----------|---------|
+| Parallel GitHub sprint | Hana, Jana, Ali, Maryam, Nour | `/api/v1`, `mcp_server/`, `/assistant`; DuckDNS + 443 SG script; `compose.mcp.yaml` + Caddy; DuckDNS refresh; security audit |
+| **AWS Sync 3** | Noreen + Jowairya (remote) | SG → 443 + admin SSH; `docker compose -f compose.yaml -f compose.mcp.yaml up -d`; remote tests for agent, Claude, Codex, 401/403; MCP video |
+| **Exit Gate 3** | Noreen | MCP diagram, README, 4-scene video with tokens hidden → tag `v1.2-mcp-bonus` |
 
-## 4. Deployment order
+### Phase 4: Final audit and teardown (~5%)
 
-| Step | Action | Owner | Evidence |
-|------|--------|-------|----------|
-| 1 | Create VPC, public subnet (us-east-1a), IGW, route table, security group | Jana | IDs, route table output, SG rules |
-| 2 | Create and harden S3 bucket (BPA, versioning, encryption, TLS-only, lifecycle) | Nour | `get-bucket-*` outputs |
-| 3 | Launch EC2 (Ubuntu 24.04, t3.micro, IMDSv2 hop limit 2, encrypted root, LabInstanceProfile) | Jana | `describe-instances` output |
-| 4 | Create, attach, format and mount encrypted 5 GB gp3 data volume at `/mnt/data` | Nour | `lsblk`, `df -h`, `/etc/fstab` |
-| 5 | Install Docker Engine and Compose plugin, clone repo, create `.env` on the instance | Ali | `docker version`, `docker compose version` |
-| 6 | `docker compose up -d --build`; check health | Ali | `docker compose ps` showing healthy |
-| 7 | Boundary tests (80 allowed; 5432 and unlisted ports blocked) | Jana | test output |
-| 8 | Functional tests T1–T8 | Jowairya (with all) | test log |
-| 9 | Backups: EBS snapshot + `pg_dump` to S3; restore test | Nour + Maryam | snapshot ID, S3 object, restore log |
-| 10 | Restart routine after lab reset (start EC2, get new IP, check health) | Maryam | script output |
-| 11 | Teardown checklist | Maryam | empty resource listing |
+- Jowairya compiles the 7-member Git contribution log.
+- Nour and Noreen verify zero committed secrets, zero PII, and that standalone `docker compose up` still works.
+- Noreen runs `aws-teardown.sh`; the Azure Operator confirms zero active Resource Groups.
 
-## 5. Restart routine after a lab reset
+## 4. Restart routine after a lab reset
 
-1. Start the lab, then the instance (`scripts/start-instance.sh`).
-2. Get the new public IP (`scripts/get-public-ip.sh`).
-3. Confirm `/mnt/data` is mounted and containers are healthy (`scripts/check-status.sh`).
-4. Open `http://<new-ip>/healthz`.
+1. Start the Learner Lab session.
+2. `scripts/aws/ops/ec2-restart-and-status.sh` → starts EC2, prints the new public IP, updates DuckDNS (Phase 3), checks `/health`.
+3. Update `ADMIN_CIDR` in `infra.env` and the SG if your own IP changed.
 
-## 6. Teardown checklist (summary)
+## 5. Teardown checklist
 
-- [ ] Final `pg_dump` saved where the team needs it
-- [ ] EC2 instance terminated
+AWS (`scripts/aws/ops/aws-teardown.sh`):
+
+- [ ] Final `pg_dump` kept where the team needs it (outside AWS)
+- [ ] EC2 terminated
 - [ ] Unattached EBS volumes deleted
 - [ ] EBS snapshots deleted
-- [ ] S3 objects **and all versions and delete markers** removed, then bucket deleted
-- [ ] VPC endpoint, security group, route table, IGW, subnet, VPC deleted
+- [ ] All S3 object versions and delete markers removed, bucket deleted
+- [ ] VPC endpoint, SG, route tables, IGW, subnets, VPC deleted
 - [ ] Tag search returns no `Project=campus-lost-and-found` resources
+- [ ] DuckDNS record pointed away or removed
+
+Azure (`scripts/azure/ops/azure-teardown.sh`):
+
+- [ ] `az group delete --name rg-clf-bonus`
+- [ ] `az group list` shows no project Resource Group

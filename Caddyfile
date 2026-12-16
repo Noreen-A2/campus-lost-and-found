@@ -1,0 +1,9 @@
+# PLACEHOLDER: owned by Ali (feat/mcp-agent, milestone M6). Not used by the core stack.
+#
+# Planned behaviour:
+#   - Serve https://{$DUCKDNS_DOMAIN} on port 443 only (port 80 stays closed)
+#   - Obtain the certificate with the ACME DNS-01 challenge through DuckDNS
+#     (needs a Caddy build that includes the caddy-dns/duckdns module)
+#   - Route /mcp*  -> mcp:8001
+#   - Route /*     -> app:8000
+#   - DUCKDNS_TOKEN comes from the environment, never from this file

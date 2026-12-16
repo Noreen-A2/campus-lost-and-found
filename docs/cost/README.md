@@ -1,8 +1,7 @@
-# docs/cost/ — Cost estimate and credit tracking
+# docs/cost/
 
-**Owner:** Maryam (Automation & Cost) · **Milestone:** M3–M4
+**Owner:** Maryam · Credit balances supplied weekly by Noreen (single AWS account).
 
-## Baseline estimate (from the Milestone A proposal, rates checked 4 Dec 2026)
 | Resource | Usage | USD / 30 days |
 |----------|-------|---------------|
 | EC2 t3.micro | 50 h × $0.0104 | 0.52 |
@@ -10,10 +9,8 @@
 | EBS snapshot | 2 GB × $0.05 | 0.10 |
 | S3 Standard | 1 GB + 400 PUT + 2,000 GET | 0.03 |
 | Public IPv4 | 50 h × $0.005 | 0.25 |
-| **Total** | | **2.58** |
+| **Total (50 active hours)** | | **2.58** |
 
-AWS Pricing Calculator: https://calculator.aws/#/estimate?id=b2537db0ba8cf4979fcc6b16a7175e4ab31dc308
+At 100 active hours: **$3.35**. AWS Pricing Calculator baseline: **$6.98** (defaults IPv4 to 730 h and adds a baseline snapshot). Calculator: https://calculator.aws/#/estimate?id=b2537db0ba8cf4979fcc6b16a7175e4ab31dc308
 
-## To maintain
-- `credit-tracker.md`: date, lab (environment), remaining credit, hours used, notes. With seven separate labs, track each lab that holds project resources.
-- Hidden charges: EBS volumes and snapshots bill while EC2 is stopped. No Elastic IP or NAT Gateway.
+To maintain: `credit-tracker.md` (date, credits remaining, hours used), confirmation of zero Elastic IP / NAT Gateway charges, and Azure pricing notes for the AWS–Azure report.
