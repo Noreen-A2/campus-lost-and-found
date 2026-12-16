@@ -6,7 +6,7 @@ set -Eeuo pipefail
 # Run from the EC2 operator's configured AWS environment.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../../" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 CONFIG_FILE="$REPO_ROOT/infra.env"
 
 if [[ ! -f "$CONFIG_FILE" ]]; then
