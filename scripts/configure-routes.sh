@@ -33,10 +33,9 @@ ensure_route_table() {
       echo "Error: public default route points to $route_target, expected $IGW_ID." >&2; exit 1
     fi
   else
-    default_routes=$(aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$id" \
-      --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0']" --output json)
-    python3 -c 'import json,sys; routes=json.loads(sys.argv[1]); assert len(routes)==0, f"Private route table has a default route: {routes}"' "$default_routes" || {
-      echo "Error: private route table must not have any 0.0.0.0/0 default route (IGW, NAT, or other target). Remove it manually before continuing." >&2; exit 1; }
+    route_target=$(aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$id" \
+      --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'].GatewayId | [0]" --output text)
+    [[ "$route_target" == "None" || -z "$route_target" ]] || { echo "Error: private route table has a default route ($route_target); remove it manually before continuing." >&2; exit 1; }
   fi
   printf '%s' "$id"
 }

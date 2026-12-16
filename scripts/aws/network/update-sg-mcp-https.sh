@@ -12,7 +12,15 @@ SG_NAME="clf-${ENV_NAME}-sg-mcp-https"
 SG_ID=$(aws ec2 describe-security-groups --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=group-name,Values=$SG_NAME" --query 'SecurityGroups[0].GroupId' --output text)
 if [[ "$SG_ID" == None || -z "$SG_ID" ]]; then
  SG_ID=$(aws ec2 create-security-group --region "$AWS_REGION" --group-name "$SG_NAME" --description 'MCP HTTPS only; admin SSH restricted' --vpc-id "$VPC_ID" --query GroupId --output text)
- aws ec2 create-tags --region "$AWS_REGION" --resources "$SG_ID" --tags Key=Project,Value=campus-lost-and-found Key=Component,Value=mcp-network Key=ManagedBy,Value=jana
+ aws ec2 create-tags --region "$AWS_REGION" --resources "$SG_ID" --tags \
+   Key=Name,Value="$SG_NAME" \
+   Key=Project,Value=campus-lost-and-found \
+   Key=Course,Value=CSE363 \
+   Key=Environment,Value="$ENV_NAME" \
+   Key=Component,Value=mcp-network \
+   Key=Owner,Value=jana \
+   Key=ManagedBy,Value=update-sg-mcp-https.sh \
+   Key=Teardown,Value=true
 fi
 # Dedicated group: reconcile only this group, never the core web SG.
 PERMS=$(printf '[{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"IpRanges":[{"CidrIp":"0.0.0.0/0","Description":"Public HTTPS via Caddy"}]},{"IpProtocol":"tcp","FromPort":22,"ToPort":22,"IpRanges":[{"CidrIp":"%s","Description":"Administrator SSH only"}]}]' "$TEAM_CIDR")

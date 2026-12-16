@@ -4,7 +4,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd)"
 if [[ -f "$REPO_ROOT/infra.env" ]]; then set -a; source "$REPO_ROOT/infra.env"; set +a; fi
 : "${ENV_NAME:?Set ENV_NAME}"
-: "${SUBNET_ID:?Set SUBNET_ID to the public subnet ID}"
+SUBNET_ID="${SUBNET_ID:-${PUBLIC_SUBNET_ID:-}}"
+: "${SUBNET_ID:?Set PUBLIC_SUBNET_ID (or SUBNET_ID) to the public subnet ID}"
 : "${SG_ID:?Set SG_ID}"
 : "${KEY_NAME:?Set KEY_NAME to an existing EC2 key pair}"
 AWS_REGION="${AWS_REGION:-us-east-1}"
@@ -38,6 +39,10 @@ AMI_NAME=$(aws ec2 describe-images --region "$AWS_REGION" --image-ids "$AMI_ID_E
 ROOT_VOLUME_ID=$(aws ec2 describe-instances --region "$AWS_REGION" --instance-ids "$INSTANCE_ID" --query "Reservations[0].Instances[0].BlockDeviceMappings[?DeviceName=='/dev/sda1' || DeviceName=='/dev/xvda'].Ebs.VolumeId | [0]" --output text)
 VOLUME_DETAILS=$(aws ec2 describe-volumes --region "$AWS_REGION" --volume-ids "$ROOT_VOLUME_ID" --query 'Volumes[0].[Size,VolumeType,Encrypted]' --output text)
 [[ "$VOLUME_DETAILS" == $'16\tgp3\tTrue' ]] || { echo "Error: root volume must be encrypted 16 GB gp3; found: $VOLUME_DETAILS" >&2; exit 1; }
-INSTANCE_ID_OUT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["InstanceId"])' "$INSTANCE_JSON")
-AZ_OUT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["Placement"]["AvailabilityZone"])' "$INSTANCE_JSON")
-PUBLIC_IP_OUT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("PublicIpAddress") or "None")' "$INSTANCE_JSON")
+read -r INSTANCE_ID_OUT AZ_OUT PUBLIC_IP_OUT <<< "$(aws ec2 describe-instances --region "$AWS_REGION" --instance-ids "$INSTANCE_ID" --query 'Reservations[0].Instances[0].[InstanceId,Placement.AvailabilityZone,PublicIpAddress]' --output text)"
+echo "INSTANCE_ID=$INSTANCE_ID_OUT"
+echo "AVAILABILITY_ZONE=$AZ_OUT"
+echo "PUBLIC_IP=$PUBLIC_IP_OUT"
+echo "ROOT_VOLUME_ID=$ROOT_VOLUME_ID"
+echo "Validated: Ubuntu 24.04 AMI selection on launch, t3.micro, encrypted 16 GB gp3 root, LabInstanceProfile, IMDSv2 required (hop limit 2)."
+echo "No 5 GB data volume is created by this script; data-volume setup belongs to Nour."
