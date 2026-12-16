@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -9,6 +10,8 @@ from app.database import init_db
 from app.routes import health
 
 APP_DIR = Path(__file__).resolve().parent
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -32,9 +35,15 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
 
     if settings.mcp_enabled:
-        from app.routes import agent  # Implemented by Maryam in #37
-
-        app.include_router(agent.router)
+        try:
+            from app.routes import agent  # Implemented by Maryam in #37
+        except ImportError:
+            logger.warning(
+                "MCP_ENABLED=true but app/routes/agent.py is not available yet; "
+                "starting without /assistant"
+            )
+        else:
+            app.include_router(agent.router)
 
     return app
 

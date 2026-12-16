@@ -28,7 +28,8 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
-def init_db(retries: int = 5, delay_seconds: float = 1.0) -> None:
+def init_db(retries: int = 30, delay_seconds: float = 2.0) -> None:
+    """Create tables, retrying for about a minute while PostgreSQL starts up."""
     import app.models  # noqa: F401 - registers ORM models on Base
 
     last_exc: Exception | None = None
