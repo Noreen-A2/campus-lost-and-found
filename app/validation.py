@@ -3,7 +3,7 @@ import hmac
 import secrets
 from typing import Optional, Tuple
 
-from fastapi import UploadFile
+from starlette.datastructures import UploadFile
 
 from app.config import get_settings
 
@@ -19,22 +19,37 @@ class InvalidImageError(ValueError):
     """Raised when file bytes do not match JPEG or PNG magic signatures."""
 
 
+def _format_size_limit(limit: int) -> str:
+    if limit % (1024 * 1024) == 0:
+        return f"{limit // (1024 * 1024)} MB"
+    return f"{limit} bytes"
+
+
 async def validate_and_read_image(
     upload: UploadFile,
     max_bytes: Optional[int] = None,
 ) -> Tuple[bytes, str]:
     limit = max_bytes if max_bytes is not None else get_settings().max_upload_bytes
-    buffer = bytearray()
+    if limit <= 0:
+        raise UploadTooLargeError("Upload size limit must be positive.")
 
+    # Fail fast if multipart already knows the upload exceeds the limit
+    reported_size = getattr(upload, "size", None)
+    if reported_size is not None and reported_size > limit:
+        raise UploadTooLargeError(
+            f"Photo exceeds maximum allowed size of {_format_size_limit(limit)}."
+        )
+
+    buffer = bytearray()
     while True:
         chunk = await upload.read(CHUNK_SIZE)
         if not chunk:
             break
-        buffer.extend(chunk)
-        if len(buffer) > limit:
+        if len(buffer) + len(chunk) > limit:
             raise UploadTooLargeError(
-                f"Photo exceeds maximum allowed size of {limit // (1024 * 1024)} MB."
+                f"Photo exceeds maximum allowed size of {_format_size_limit(limit)}."
             )
+        buffer.extend(chunk)
 
     data = bytes(buffer)
     if data.startswith(b"\xff\xd8\xff"):
@@ -58,7 +73,10 @@ def verify_edit_code(submitted_code: str, stored_hash: Optional[str]) -> bool:
     if not submitted_code or not stored_hash:
         return False
     candidate_hash = hash_edit_code(submitted_code)
-    return hmac.compare_digest(candidate_hash, stored_hash)
+    return hmac.compare_digest(
+        candidate_hash.encode("utf-8"),
+        stored_hash.encode("utf-8"),
+    )
 
 
 def verify_claim_authorization(
@@ -75,6 +93,9 @@ def verify_claim_authorization(
         if coordinator_code is not None
         else get_settings().coordinator_code
     ).strip()
-    if coord and hmac.compare_digest(submitted_code.strip(), coord):
+    if coord and hmac.compare_digest(
+        submitted_code.strip().encode("utf-8"),
+        coord.encode("utf-8"),
+    ):
         return True
     return False

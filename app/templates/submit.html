@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Submit Report · Campus Lost &amp; Found{% endblock %}
+{% block content %}
+  <div class="card">
+    <h2>Submit a Lost or Found Report</h2>
+    {% if error %}
+      <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+    {% if edit_code and report %}
+      <div class="alert">
+        <strong>Report #{{ report.id }} created!</strong><br />
+        Save your one-time edit code (shown once — not stored in plaintext):<br /><br />
+        <span class="code-box">{{ edit_code }}</span><br /><br />
+        <a class="btn" href="/reports/{{ report.id }}">View Report</a>
+      </div>
+    {% endif %}
+    <form method="post" action="/submit" enctype="multipart/form-data">
+      <label for="report_type">Report Type *</label>
+      <select id="report_type" name="report_type" required>
+        <option value="lost">Lost</option>
+        <option value="found">Found</option>
+      </select>
+
+      <label for="title" style="margin-top:0.75rem;">Title *</label>
+      <input id="title" name="title" type="text" maxlength="120" required />
+
+      <label for="description" style="margin-top:0.75rem;">Description *</label>
+      <textarea id="description" name="description" maxlength="2000" required></textarea>
+
+      <label for="campus_location" style="margin-top:0.75rem;">Campus Location *</label>
+      <input id="campus_location" name="campus_location" type="text" maxlength="100" required />
+
+      <label for="item_date" style="margin-top:0.75rem;">Date *</label>
+      <input id="item_date" name="item_date" type="date" required />
+
+      <label for="contact_note" style="margin-top:0.75rem;">Contact Note (optional)</label>
+      <input id="contact_note" name="contact_note" type="text" maxlength="200" placeholder="e.g. Drop off at Library Desk" />
+
+      <label for="photo" style="margin-top:0.75rem;">Photo (optional, JPEG or PNG, max 5 MB)</label>
+      <input id="photo" name="photo" type="file" accept="image/jpeg,image/png" />
+
+      <button class="btn" type="submit" style="margin-top:1rem;">Submit Report</button>
+    </form>
+  </div>
+{% endblock %}
