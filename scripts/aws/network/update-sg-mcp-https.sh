@@ -6,7 +6,7 @@ REPO_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd)"
 : "${VPC_ID:?Set VPC_ID}"
 : "${TEAM_CIDR:?Set TEAM_CIDR to the administrator IPv4 /32}"
 AWS_REGION="${AWS_REGION:-us-east-1}"
-ENV_NAME="${ENV_NAME:-shared}"
+ENV_NAME="${ENV_NAME:-lab}"
 [[ "$TEAM_CIDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/32$ ]] || { echo 'TEAM_CIDR must be IPv4 /32' >&2; exit 1; }
 SG_NAME="clf-${ENV_NAME}-sg-mcp-https"
 SG_ID=$(aws ec2 describe-security-groups --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=group-name,Values=$SG_NAME" --query 'SecurityGroups[0].GroupId' --output text)
@@ -18,7 +18,8 @@ if [[ "$SG_ID" == None || -z "$SG_ID" ]]; then
    Key=Course,Value=CSE363 \
    Key=Environment,Value="$ENV_NAME" \
    Key=Component,Value=mcp-network \
-   Key=Owner,Value=jana \
+   Key=Author,Value=jana \
+   Key=Operator,Value=noreen \
    Key=ManagedBy,Value=update-sg-mcp-https.sh \
    Key=Teardown,Value=true
 fi

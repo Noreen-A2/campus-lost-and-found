@@ -1,6 +1,6 @@
 # Shared technical configuration and integration requirements
 
-**Owner:** Solution Architect (Noreen). Changes need the Solution Architect's review because every area depends on this file.
+**Owner:** Solution Architect (Noreen). This revision reflects CSE363 Full Project Plan v2 (16 Dec 2026) and must be reviewed/approved by Noreen before live provisioning because every area depends on this file.
 
 This file is the **contract** between areas. If your work needs a value that differs from what is written here, open a PR that updates this file first.
 
@@ -12,9 +12,9 @@ This file is the **contract** between areas. If your work needs a value that dif
 |------|-------|---------|
 | AWS region | `us-east-1` | All |
 | Availability Zone | `us-east-1a` | Network, compute, EBS |
-| VPC CIDR | `10.20.0.0/16` | Network |
-| Public subnet CIDR | `10.20.1.0/24` (us-east-1a) | Network, compute |
-| Reserved for future private subnet | `10.20.2.0/24` (not created in MVP) | Network |
+| VPC CIDR | `10.0.0.0/16` | Network |
+| Public subnet CIDR | `10.0.1.0/24` (us-east-1a) | Network, compute |
+| Private subnet CIDR | `10.0.2.0/24` (us-east-1a; created, no default IGW/NAT route) | Network |
 | EC2 instance type | `t3.micro` (2 vCPU, 1 GiB RAM) | Compute |
 | AMI | Ubuntu Server 24.04 LTS (x86_64), latest Canonical AMI in us-east-1 looked up at launch, not hard-coded | Compute, scripts |
 | Root volume | 16 GB gp3, encrypted | Compute |
@@ -24,6 +24,8 @@ This file is the **contract** between areas. If your work needs a value that dif
 | Instance metadata | IMDSv2 required, `http-put-response-hop-limit = 2` | Compute, app |
 | Instance profile | `LabInstanceProfile` (role `LabRole`) | IAM, compute, app |
 | Elastic IP / NAT Gateway | **Not used** | Network, cost |
+
+**AWS naming/tags (Plan v2):** use `clf-lab-<component>` names and tags `Project=campus-lost-and-found`, `Course=CSE363`, `Environment=lab`, `Component`, `Author`, `Operator=noreen`, `ManagedBy`, and `Teardown=true`.
 
 ## 2. Network and ports
 
@@ -36,7 +38,7 @@ This file is the **contract** between areas. If your work needs a value that dif
 | app → db (Compose internal network) | 5432 | Internal bridge network only |
 | EC2 → S3 | HTTPS 443 | Via IGW, or S3 gateway endpoint if instructor approves |
 
-Boundary tests must prove the allowed rows work and the blocked rows fail.
+Boundary tests must prove the allowed rows work and the blocked rows fail. The private subnet is created as part of the v2 network baseline but is not used for the public EC2 app; it has no default route to an IGW or NAT Gateway.
 
 ## 3. Containers (Docker Compose)
 
@@ -73,7 +75,7 @@ All variables are listed in [`.env.example`](../../.env.example). The app must r
 | `POSTGRES_PASSWORD` | secret | app, db | Never committed |
 | `POSTGRES_DATA_DIR` | `/mnt/data/postgres` | compose | Bind mount source |
 | `AWS_REGION` / `AWS_DEFAULT_REGION` | `us-east-1` | app, scripts | |
-| `S3_BUCKET_NAME` | `clf-shared-photos-123456789012` | app, scripts | From naming convention |
+| `S3_BUCKET_NAME` | `clf-lab-photos-123456789012` | app, scripts | From naming convention |
 | `S3_PHOTO_PREFIX` | `reports/` | app | |
 | `S3_BACKUP_PREFIX` | `backups/db/` | scripts | |
 | `PRESIGNED_URL_TTL_SECONDS` | `300` | app/tests | Storage-test demo only |

@@ -3,6 +3,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd)"
 if [[ -f "$REPO_ROOT/infra.env" ]]; then set -a; source "$REPO_ROOT/infra.env"; set +a; fi
+ENV_NAME="${ENV_NAME:-lab}"
+# Plan v2 naming convention: clf-lab-<component>. Keep ENV_NAME=lab for this course lab.
 : "${ENV_NAME:?Set ENV_NAME}"
 : "${VPC_ID:?Set VPC_ID}"
 : "${IGW_ID:?Set IGW_ID}"
@@ -17,7 +19,7 @@ ensure_route_table() {
     --query 'RouteTables[0].RouteTableId' --output text)
   if [[ "$id" == "None" || -z "$id" ]]; then
     id=$(aws ec2 create-route-table --region "$AWS_REGION" --vpc-id "$VPC_ID" \
-      --tag-specifications "ResourceType=route-table,Tags=[{Key=Name,Value=$name},{Key=Project,Value=campus-lost-and-found},{Key=Course,Value=CSE363},{Key=Environment,Value=$ENV_NAME},{Key=Component,Value=network},{Key=Owner,Value=jana},{Key=ManagedBy,Value=configure-routes.sh},{Key=Teardown,Value=true}]" \
+      --tag-specifications "ResourceType=route-table,Tags=[{Key=Name,Value=$name},{Key=Project,Value=campus-lost-and-found},{Key=Course,Value=CSE363},{Key=Environment,Value=$ENV_NAME},{Key=Component,Value=network},{Key=Author,Value=jana},{Key=Operator,Value=noreen},{Key=ManagedBy,Value=configure-routes.sh},{Key=Teardown,Value=true}]" \
       --query 'RouteTable.RouteTableId' --output text)
   fi
   existing_assoc=$(aws ec2 describe-route-tables --region "$AWS_REGION" --filters "Name=association.subnet-id,Values=$subnet" \

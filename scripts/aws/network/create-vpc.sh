@@ -3,6 +3,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd)"
 if [[ -f "$REPO_ROOT/infra.env" ]]; then set -a; source "$REPO_ROOT/infra.env"; set +a; fi
+ENV_NAME="${ENV_NAME:-lab}"
+# Plan v2 naming convention: clf-lab-<component>. Keep ENV_NAME=lab for this course lab.
 : "${ENV_NAME:?Set ENV_NAME (for example: shared or dev-jana)}"
 AWS_REGION="${AWS_REGION:-us-east-1}"
 VPC_CIDR="10.0.0.0/16"
@@ -19,7 +21,7 @@ if [[ -n "$matches" && "$matches" != "None" ]]; then
   echo "Reusing VPC: $VPC_ID"
 else
   VPC_ID=$(aws ec2 create-vpc --region "$AWS_REGION" --cidr-block "$VPC_CIDR" \
-    --tag-specifications "ResourceType=vpc,Tags=[{Key=Name,Value=$VPC_NAME},{Key=Project,Value=campus-lost-and-found},{Key=Course,Value=CSE363},{Key=Environment,Value=$ENV_NAME},{Key=Component,Value=network},{Key=Owner,Value=jana},{Key=ManagedBy,Value=create-vpc.sh},{Key=Teardown,Value=true}]" \
+    --tag-specifications "ResourceType=vpc,Tags=[{Key=Name,Value=$VPC_NAME},{Key=Project,Value=campus-lost-and-found},{Key=Course,Value=CSE363},{Key=Environment,Value=$ENV_NAME},{Key=Component,Value=network},{Key=Author,Value=jana},{Key=Operator,Value=noreen},{Key=ManagedBy,Value=create-vpc.sh},{Key=Teardown,Value=true}]" \
     --query 'Vpc.VpcId' --output text)
   echo "Created VPC: $VPC_ID"
 fi

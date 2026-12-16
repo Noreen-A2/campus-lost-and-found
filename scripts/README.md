@@ -27,7 +27,7 @@ Run `bash -n` against scripts locally. AWS provisioning is performed only by Nor
 
 Scripts read repository-root `infra.env` when present. Copy `infra.env.example` to the untracked `infra.env`, then fill real values locally. Never commit `infra.env`, cloud credentials, DuckDNS tokens, or private keys.
 
-The older top-level scripts in `scripts/` are legacy copies from the first task version. Use only `scripts/aws/network/` for Jana's updated AWS network work; keep Nour's `scripts/setup-data-volume.sh` intact.
+The top-level scripts in `scripts/` are compatibility wrappers that forward to the canonical Plan v2 implementations in `scripts/aws/network/`. Use `scripts/aws/network/` for Jana's updated AWS network work; keep Nour's `scripts/setup-data-volume.sh` intact.
 
 ## Azure execution order (approved Azure Operator only)
 

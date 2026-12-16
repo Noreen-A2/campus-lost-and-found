@@ -3,6 +3,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd)"
 if [[ -f "$REPO_ROOT/infra.env" ]]; then set -a; source "$REPO_ROOT/infra.env"; set +a; fi
+ENV_NAME="${ENV_NAME:-lab}"
+# Plan v2 naming convention: clf-lab-<component>. Keep ENV_NAME=lab for this course lab.
 : "${ENV_NAME:?Set ENV_NAME}"
 SUBNET_ID="${SUBNET_ID:-${PUBLIC_SUBNET_ID:-}}"
 : "${SUBNET_ID:?Set PUBLIC_SUBNET_ID (or SUBNET_ID) to the public subnet ID}"
@@ -22,8 +24,8 @@ if [[ -z "$INSTANCE_ID" || "$INSTANCE_ID" == "None" ]]; then
     --placement "AvailabilityZone=$AVAILABILITY_ZONE" --metadata-options "HttpTokens=required,HttpPutResponseHopLimit=2" \
     --block-device-mappings '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":16,"VolumeType":"gp3","Encrypted":true,"DeleteOnTermination":true}}]' \
     --associate-public-ip-address \
-    --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=$INSTANCE_NAME},{Key=Project,Value=campus-lost-and-found},{Key=Course,Value=CSE363},{Key=Environment,Value=$ENV_NAME},{Key=Component,Value=compute},{Key=Owner,Value=jana},{Key=ManagedBy,Value=create-ec2.sh},{Key=Teardown,Value=true}]" \
-    "ResourceType=volume,Tags=[{Key=Name,Value=clf-${ENV_NAME}-ebs-root},{Key=Project,Value=campus-lost-and-found},{Key=Course,Value=CSE363},{Key=Environment,Value=$ENV_NAME},{Key=Component,Value=compute},{Key=Owner,Value=jana},{Key=ManagedBy,Value=create-ec2.sh},{Key=Teardown,Value=true}]" \
+    --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=$INSTANCE_NAME},{Key=Project,Value=campus-lost-and-found},{Key=Course,Value=CSE363},{Key=Environment,Value=$ENV_NAME},{Key=Component,Value=compute},{Key=Author,Value=jana},{Key=Operator,Value=noreen},{Key=ManagedBy,Value=create-ec2.sh},{Key=Teardown,Value=true}]" \
+    "ResourceType=volume,Tags=[{Key=Name,Value=clf-${ENV_NAME}-ebs-root},{Key=Project,Value=campus-lost-and-found},{Key=Course,Value=CSE363},{Key=Environment,Value=$ENV_NAME},{Key=Component,Value=compute},{Key=Author,Value=jana},{Key=Operator,Value=noreen},{Key=ManagedBy,Value=create-ec2.sh},{Key=Teardown,Value=true}]" \
     --query 'Instances[0].InstanceId' --output text)
   echo "Launched EC2 instance: $INSTANCE_ID"
 else

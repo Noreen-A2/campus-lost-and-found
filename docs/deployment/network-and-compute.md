@@ -1,200 +1,56 @@
 # Network and Compute Documentation
 
-
-
-**Project:** Campus Lost and Found  
-
-**Owner:** Jana  
-
+**Project:** Campus Lost and Found
+**Owner:** Jana Mohamed Elghanam
 **Scope:** Compute and Networking
+**Authority:** CSE363 Full Project Plan v2, 16 December 2026.
 
+## 1. AWS region and availability zone
 
-
-## 1. AWS Region and Availability Zone
-
-
-
-- AWS Region: `us-east-1`
-
+- Region: `us-east-1`
 - Availability Zone: `us-east-1a`
 
+## 2. AWS VPC and subnets
 
+- VPC: `10.0.0.0/16` (`clf-lab-vpc`).
+- Public subnet: `10.0.1.0/24` in `us-east-1a`, auto-assign public IPv4 enabled, associated with a route table whose default route targets the Internet Gateway.
+- Private subnet: `10.0.2.0/24` in `us-east-1a`, created as required by Plan v2, with no default route to an Internet Gateway or NAT Gateway. It is not used for the public EC2 application in the MVP.
+- Internet Gateway attached to the VPC.
+- No NAT Gateway and no Elastic IP. An S3 Gateway Endpoint is optional and requires team approval.
 
-## 2. VPC Configuration
-
-
-
-- VPC CIDR: `10.20.0.0/16`
-
-- DNS support and DNS hostnames are enabled.
-
-- The VPC is used for the Campus Lost and Found application infrastructure.
-
-
-
-## 3. Subnet Configuration
-
-
-
-**Public Subnet**
-
-- CIDR: `10.20.1.0/24`
-
-- Availability Zone: `us-east-1a`
-
-- Auto-assign public IPv4: Enabled
-
-
-
-**Reserved Private Subnet**
-
-- CIDR: `10.20.2.0/24`
-
-- Reserved for future use.
-
-- Not created in the MVP.
-
-
-
-## 4. Internet Connectivity
-
-
-
-- An Internet Gateway is attached to the VPC.
-
-- The public subnet is associated with a public route table.
-
-- The route table includes a default route (`0.0.0.0/0`) to the Internet Gateway.
-
-- No NAT Gateway or Elastic IP is used in the MVP.
-
-
-
-## 5. Security Group Rules
-
-
+## 3. AWS security group
 
 | Protocol | Port | Source | Rule |
-
 |---|---:|---|---|
+| HTTP | TCP 80 | `0.0.0.0/0` | Allowed |
+| SSH | TCP 22 | Approved administrator IPv4 `/32` | Allowed |
+| PostgreSQL | TCP 5432 | Internet | Blocked |
+| App container | TCP 8000 | Internet | Blocked |
 
-| HTTP | 80 | `0.0.0.0/0` | Allowed |
+PostgreSQL remains on the internal Docker Compose network; it is not publicly exposed.
 
-| SSH | 22 | Team public IP `/32` | Allowed |
+## 4. EC2 configuration
 
-| PostgreSQL | 5432 | Internet | Blocked |
+- Instance type: `t3.micro`.
+- OS: Ubuntu Server 24.04 LTS (Canonical AMI resolved through the AWS public SSM parameter at launch).
+- Availability Zone: `us-east-1a`.
+- Root disk: encrypted 16 GiB `gp3`.
+- Instance profile: `LabInstanceProfile` (role `LabRole`).
+- IMDSv2 required; metadata hop limit `2`.
+- No data disk is created by Jana's EC2 script; Nour owns the separate encrypted 5 GiB data disk and `/mnt/data` setup.
 
+## 5. Naming and tags
 
+AWS resources use the Plan v2 `clf-lab-<component>` naming convention and tags `Project=campus-lost-and-found`, `Course=CSE363`, `Environment=lab`, `Component`, `Author`, `Operator=noreen`, `ManagedBy`, and `Teardown=true`.
 
-PostgreSQL is not exposed publicly. The application communicates with the database through the internal Docker Compose network.
+## 6. MCP networking handoff
 
+The dedicated MCP security group permits TCP 443 from the Internet and TCP 22 only from the approved administrator `/32`. It must be applied/attached only during the approved MCP deployment sync. Jana prepares the SG helper and DuckDNS handoff; Maryam owns IP refresh, Ali owns Caddy, Noreen coordinates AWS changes, and Jowairya performs remote HTTPS tests. The DuckDNS token stays local in untracked `infra.env`.
 
+## 7. Verification and evidence
 
-## 6. EC2 Configuration
+The AWS read-only boundary/configuration checks verify VPC/subnet CIDRs, IGW attachment, public/private default-route policy, security-group ingress, EC2 type/AZ/IMDSv2/profile, and encrypted 16 GiB gp3 root disk. They do not prove public reachability. Noreen performs live AWS provisioning and captures redacted evidence; external HTTP and restricted SSH tests require approved client-side testing.
 
+The Azure bonus network/VM runbook is in `scripts/azure/network/README.md`. The approved Azure Operator must confirm subscription, SKU restrictions, quota, region and cost before creating `rg-clf-bonus`; the scripts create a `10.0.0.0/16` VNet with `10.0.1.0/24` public and `10.0.2.0/24` private subnets, an NSG, and an Ubuntu 24.04 VM.
 
-
-- Instance type: `t3.micro`
-
-- Operating System: Ubuntu Server 24.04 LTS
-
-- AMI: Latest Canonical Ubuntu 24.04 AMI retrieved through the AWS public SSM parameter.
-
-- Root volume: 16 GB gp3, encrypted.
-
-- Data volume: 5 GB gp3, encrypted.
-
-- Instance profile: `LabInstanceProfile`
-
-- IMDSv2: Required
-
-- Metadata hop limit: 2
-
-
-
-## 7. Data Volume Setup
-
-
-
-The additional EBS data volume is prepared using `setup-data-volume.sh`.
-
-
-
-- Mount point: `/mnt/data`
-
-- Filesystem: ext4
-
-- Persistent mounting: Configured using the volume UUID in `/etc/fstab`.
-
-- Mount option: `nofail`
-
-- PostgreSQL data directory: `/mnt/data/postgres`
-
-
-
-The correct data device must be identified on the EC2 instance before running the setup script.
-
-
-
-## 8. Network Boundary Verification (T6)
-
-
-
-The network boundary test verifies that allowed traffic can reach the application while restricted traffic remains blocked.
-
-
-
-| Test | Expected Result |
-
-|---|---|
-
-| Access application through HTTP port 80 | Allowed |
-
-| SSH access from the approved team IP `/32` | Allowed |
-
-| Access PostgreSQL through public port 5432 | Blocked |
-
-| Access PostgreSQL through the internal Compose network | Allowed |
-
-
-
-**Evidence to collect after deployment:**
-
-- Security Group inbound rules.
-
-- Successful application access through the public URL.
-
-- Verification that PostgreSQL is not publicly accessible.
-
-
-
-**Test Owner:** Jana
-
-
-
-## 9. Integration Handoff
-
-
-
-The following information should be shared with the integration team after the infrastructure is created:
-
-
-
-- VPC ID
-
-- Public Subnet ID
-
-- Internet Gateway ID
-
-- Route Table ID
-
-- Security Group ID
-
-- EC2 Instance ID
-
-- Public IP address or public URL
-
-
-
-**Important:** AWS resources are created and operated by the Solution Architect. This document describes the configuration and verification requirements; it does not mean the resources have already been deployed or tested.
-
+**Deployment status:** Documentation and scripts describe the target configuration; they do not claim that AWS/Azure resources have been deployed or externally tested.
