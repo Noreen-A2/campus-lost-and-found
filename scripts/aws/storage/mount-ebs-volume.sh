@@ -137,19 +137,58 @@ if [[ -z "$UUID" ]]; then
   exit 1
 fi
 
-# Refuse to overwrite an existing /etc/fstab entry for another device.
-if awk -v mount="$MOUNT_POINT" '
-  $1 !~ /^#/ && $2 == mount { found=1 }
-  END { exit !found }
-' /etc/fstab; then
-  if ! awk -v uuid="$UUID" -v mount="$MOUNT_POINT" '
-    $1 == "UUID=" uuid && $2 == mount && $3 == "ext4" { found=1 }
-    END { exit !found }
+# Ensure /etc/fstab has exactly one correct entry with the required options.
+FSTAB_MATCHES="$(awk -v mount="$MOUNT_POINT" '
+  $1 !~ /^#/ && $2 == mount { print $0 }
+' /etc/fstab)"
+
+if [[ -n "$FSTAB_MATCHES" ]]; then
+  MATCH_COUNT="$(printf '%s\n' "$FSTAB_MATCHES" | wc -l)"
+
+  if [[ "$MATCH_COUNT" -ne 1 ]] || ! awk -v uuid="$UUID" -v mount="$MOUNT_POINT" '
+    $1 !~ /^#/ && $1 == "UUID=" uuid && $2 == mount && $3 == "ext4" {
+      found++
+    }
+    END { exit !(found == 1) }
   ' /etc/fstab; then
-    echo "ERROR: $MOUNT_POINT already has a different /etc/fstab entry." >&2
+    echo "ERROR: $MOUNT_POINT has an unexpected or duplicate /etc/fstab entry." >&2
     exit 1
   fi
-  echo "Correct /etc/fstab entry already exists."
+
+  CURRENT_OPTIONS="$(awk -v mount="$MOUNT_POINT" '
+    $1 !~ /^#/ && $2 == mount { print $4 }
+  ' /etc/fstab)"
+
+  if [[ ",$CURRENT_OPTIONS," != *",nofail,"* ||
+        ",$CURRENT_OPTIONS," != *",x-systemd.device-timeout=30,"* ]]; then
+    echo "Updating the existing /etc/fstab entry with required safety options."
+
+    FSTAB_BACKUP="/etc/fstab.backup.$(date +%Y%m%d%H%M%S)"
+    cp -a /etc/fstab "$FSTAB_BACKUP"
+
+    TEMP_FSTAB="$(mktemp)"
+    if ! awk -v mount="$MOUNT_POINT" '
+      $1 !~ /^#/ && $2 == mount {
+        $4 = "defaults,nofail,x-systemd.device-timeout=30"
+      }
+      { print }
+    ' /etc/fstab > "$TEMP_FSTAB"; then
+      rm -f "$TEMP_FSTAB"
+      echo "ERROR: Could not prepare updated /etc/fstab." >&2
+      exit 1
+    fi
+
+    cat "$TEMP_FSTAB" > /etc/fstab
+    rm -f "$TEMP_FSTAB"
+
+    if ! findmnt --verify --tab-file /etc/fstab; then
+      echo "ERROR: Updated /etc/fstab is invalid. Restoring backup." >&2
+      cp -a "$FSTAB_BACKUP" /etc/fstab
+      exit 1
+    fi
+  else
+    echo "Correct /etc/fstab entry already exists."
+  fi
 else
   FSTAB_BACKUP="/etc/fstab.backup.$(date +%Y%m%d%H%M%S)"
   echo "Backing up /etc/fstab to $FSTAB_BACKUP"
@@ -158,9 +197,8 @@ else
   printf 'UUID=%s %s ext4 defaults,nofail,x-systemd.device-timeout=30 0 2\n' \
     "$UUID" "$MOUNT_POINT" >> /etc/fstab
 
-  # Validate the updated configuration. Restore the backup if validation fails.
   if ! findmnt --verify --tab-file /etc/fstab; then
-    echo "ERROR: Updated /etc/fstab is invalid. Restoring the backup." >&2
+    echo "ERROR: Updated /etc/fstab is invalid. Restoring backup." >&2
     cp -a "$FSTAB_BACKUP" /etc/fstab
     exit 1
   fi
