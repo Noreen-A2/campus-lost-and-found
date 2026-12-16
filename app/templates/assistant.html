@@ -1,0 +1,466 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Campus Lost & Found - AI Assistant</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            background: #f3f6fb;
+            color: #1e293b;
+            min-height: 100vh;
+            padding: 30px 16px;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 25px;
+        }
+
+        .header h1 {
+            color: #173b70;
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            color: #64748b;
+            font-size: 15px;
+            line-height: 1.6;
+        }
+
+        .chat-card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 5px 25px rgba(15, 40, 80, 0.08);
+            overflow: hidden;
+            border: 1px solid #e2e8f0;
+        }
+
+        .card-header {
+            background: #173b70;
+            color: white;
+            padding: 18px 22px;
+        }
+
+        .card-header h2 {
+            font-size: 18px;
+            margin-bottom: 5px;
+        }
+
+        .card-header p {
+            font-size: 13px;
+            opacity: 0.85;
+        }
+
+        .chat-content {
+            padding: 22px;
+        }
+
+        .token-section {
+            margin-bottom: 20px;
+        }
+
+        .token-section label {
+            display: block;
+            font-size: 13px;
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #334155;
+        }
+
+        .token-section input {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1px solid #cbd5e1;
+            border-radius: 9px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .token-section input:focus,
+        .message-input:focus {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        .messages {
+            height: 350px;
+            overflow-y: auto;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+
+        .message {
+            max-width: 85%;
+            padding: 12px 15px;
+            border-radius: 12px;
+            margin-bottom: 12px;
+            line-height: 1.5;
+            font-size: 14px;
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+        }
+
+        .message.user {
+            background: #173b70;
+            color: white;
+            margin-left: auto;
+            border-bottom-right-radius: 3px;
+        }
+
+        .message.assistant {
+            background: #e8eef7;
+            color: #1e293b;
+            margin-right: auto;
+            border-bottom-left-radius: 3px;
+        }
+
+        .message.error {
+            background: #fee2e2;
+            color: #991b1b;
+            margin-right: auto;
+        }
+
+        .input-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .message-input {
+            flex: 1;
+            min-width: 0;
+            padding: 13px 14px;
+            border: 1px solid #cbd5e1;
+            border-radius: 9px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .send-button {
+            background: #173b70;
+            color: white;
+            border: none;
+            border-radius: 9px;
+            padding: 0 24px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .send-button:hover {
+            background: #24549a;
+        }
+
+        .send-button:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        .trace-section {
+            margin-top: 25px;
+            border-top: 1px solid #e2e8f0;
+            padding-top: 18px;
+        }
+
+        .trace-section h3 {
+            color: #173b70;
+            font-size: 16px;
+            margin-bottom: 12px;
+        }
+
+        .trace-empty {
+            color: #94a3b8;
+            font-size: 13px;
+        }
+
+        .trace-item {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 9px;
+            padding: 12px;
+            margin-bottom: 10px;
+            font-size: 13px;
+            overflow-wrap: anywhere;
+        }
+
+        .trace-title {
+            font-weight: bold;
+            color: #173b70;
+            margin-bottom: 8px;
+        }
+
+        .trace-details {
+            color: #475569;
+            white-space: pre-wrap;
+            line-height: 1.5;
+        }
+
+        .status-success {
+            color: #15803d;
+        }
+
+        .status-error {
+            color: #dc2626;
+        }
+
+        .footer {
+            text-align: center;
+            color: #94a3b8;
+            font-size: 12px;
+            margin-top: 20px;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 15px 10px;
+            }
+
+            .chat-content {
+                padding: 15px;
+            }
+
+            .input-row {
+                flex-direction: column;
+            }
+
+            .send-button {
+                padding: 13px;
+            }
+
+            .messages {
+                height: 320px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <div class="header">
+            <h1>Campus Lost & Found</h1>
+            <p>
+                AI-powered assistant to help students search for
+                lost and found items.
+            </p>
+        </div>
+
+        <div class="chat-card">
+
+            <div class="card-header">
+                <h2>AI Assistant</h2>
+                <p>Ask questions and perform permitted actions using MCP tools.</p>
+            </div>
+
+            <div class="chat-content">
+
+                <div class="token-section">
+                    <label for="token-input">API Bearer Token</label>
+                    <input
+                        id="token-input"
+                        type="password"
+                        placeholder="Enter your API Bearer Token"
+                        autocomplete="off"
+                    >
+                </div>
+
+                <div class="messages" id="messages">
+                    <div class="message assistant">
+                        Hello! I'm your Campus Lost & Found AI Assistant.
+                        How can I help you today?
+                    </div>
+                </div>
+
+                <form id="chat-form">
+                    <div class="input-row">
+                        <input
+                            type="text"
+                            id="message-input"
+                            class="message-input"
+                            placeholder="Ask me about lost or found items..."
+                            maxlength="2000"
+                            required
+                        >
+
+                        <button
+                            type="submit"
+                            class="send-button"
+                            id="send-button"
+                        >
+                            Send
+                        </button>
+                    </div>
+                </form>
+
+                <div class="trace-section">
+                    <h3>Agent Tool Execution Trace</h3>
+
+                    <div id="trace-box">
+                        <p class="trace-empty">
+                            Tool execution details will appear here.
+                        </p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="footer">
+            Campus Lost & Found - AI Agent
+        </div>
+
+    </div>
+
+    <script>
+        const chatForm = document.getElementById("chat-form");
+        const messageInput = document.getElementById("message-input");
+        const tokenInput = document.getElementById("token-input");
+        const sendButton = document.getElementById("send-button");
+        const messages = document.getElementById("messages");
+        const traceBox = document.getElementById("trace-box");
+
+        function addMessage(text, type) {
+            const message = document.createElement("div");
+
+            message.className = `message ${type}`;
+            message.textContent = text;
+
+            messages.appendChild(message);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        function renderTrace(trace) {
+            traceBox.replaceChildren();
+
+            if (!trace || trace.length === 0) {
+                const empty = document.createElement("p");
+                empty.className = "trace-empty";
+                empty.textContent = "No tools were executed.";
+                traceBox.appendChild(empty);
+                return;
+            }
+
+            trace.forEach((item, index) => {
+                const card = document.createElement("div");
+                card.className = "trace-item";
+
+                const heading = document.createElement("div");
+                heading.className = "trace-title";
+                heading.textContent =
+                    `${index + 1}. ${item.tool} - ${item.status}`;
+
+                if (item.status === "success") {
+                    heading.classList.add("status-success");
+                } else if (item.status === "error") {
+                    heading.classList.add("status-error");
+                }
+
+                const details = document.createElement("div");
+                details.className = "trace-details";
+
+                const argumentsText = JSON.stringify(
+                    item.arguments || {},
+                    null,
+                    2
+                );
+
+                details.textContent =
+                    `Arguments:\n${argumentsText}\n\n` +
+                    `Result:\n${item.result || "No result available."}`;
+
+                card.appendChild(heading);
+                card.appendChild(details);
+
+                traceBox.appendChild(card);
+            });
+        }
+
+        chatForm.addEventListener("submit", async function(event) {
+            event.preventDefault();
+
+            const message = messageInput.value.trim();
+            const token = tokenInput.value.trim();
+
+            if (!message) {
+                return;
+            }
+
+            if (!token) {
+                addMessage(
+                    "Please enter your API Bearer Token.",
+                    "error"
+                );
+                tokenInput.focus();
+                return;
+            }
+
+            addMessage(message, "user");
+
+            messageInput.value = "";
+            sendButton.disabled = true;
+            sendButton.textContent = "Sending...";
+
+            try {
+                const response = await fetch("/assistant/chat", {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${token}`
+                    },
+
+                    body: JSON.stringify({
+                        message: message
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        data.detail || "Something went wrong."
+                    );
+                }
+
+                addMessage(
+                    data.reply || "No response received.",
+                    "assistant"
+                );
+
+                renderTrace(data.trace);
+
+            } catch (error) {
+                addMessage(
+                    `Error: ${error.message}`,
+                    "error"
+                );
+            } finally {
+                sendButton.disabled = false;
+                sendButton.textContent = "Send";
+                messageInput.focus();
+            }
+        });
+    </script>
+
+</body>
+</html>
