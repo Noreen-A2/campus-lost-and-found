@@ -121,6 +121,8 @@ elif [[ -z "$FSTYPE" && -z "$SIGNATURES" ]]; then
   echo "No filesystem or disk signatures found."
   echo "Creating a new ext4 filesystem..."
   mkfs.ext4 "$DEVICE"
+  # Let udev publish /dev/disk/by-uuid/<uuid> before /etc/fstab is verified.
+  udevadm settle
 else
   echo "ERROR: The device contains an unexpected filesystem or signature." >&2
   echo "Filesystem type: ${FSTYPE:-none}" >&2
