@@ -1,0 +1,19 @@
+CAMPUS LOST AND FOUND — JANA NETWORKING UPDATE
+
+This ZIP is an overlay for the EXISTING repository (do not replace the repository folder and do not delete its .git directory).
+
+1) Extract this ZIP into the repository ROOT, preserving the folder paths, and choose Merge/Replace when prompted.
+2) Keep scripts/setup-data-volume.sh exactly as it is. Nour owns that file and the 5 GB data disk workflow.
+3) Copy infra.env.example to infra.env locally and fill real values only on the operator's machine. NEVER commit infra.env, credentials, tokens, or private keys.
+4) Use scripts/aws/network/ as the canonical updated AWS scripts. Old first-version scripts directly under scripts/ are legacy; do not execute them. Nour's setup-data-volume.sh remains in place.
+5) Azure scripts are for Issue #26. The Azure Operator must check subscription, region, SKU quota and cost before provisioning.
+6) update-sg-mcp-https.sh is for Issue #33 and must only be applied/attached during the approved MCP deployment sync. It creates a separate HTTPS SG.
+7) AWS resources are run only by Noreen in her AWS Academy account. Do not run AWS provisioning from a personal account.
+8) Run local syntax checks only: bash -n on each .sh file. No live AWS/Azure deployment or connectivity test is included or claimed by this ZIP.
+
+Included deliverables:
+- AWS core network/EC2 scripts and read-only boundary checks
+- Azure SKU/network/VM/verification scripts
+- MCP HTTPS security-group script and DuckDNS handoff
+- infra.env.example and runbooks
+- Jana's draft contribution for AWS vs Azure report (Issue #44)

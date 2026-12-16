@@ -1,0 +1,940 @@
+
+
+========== FILE: scripts/create-vpc.sh ==========
+
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Required environment name: shared or dev-jana, for example.
+: "${ENV_NAME:?Please set ENV_NAME before running this script}"
+
+AWS_REGION="${AWS_REGION:-us-east-1}"
+VPC_CIDR="10.20.0.0/16"
+VPC_NAME="clf-${ENV_NAME}-vpc"
+
+echo "Creating VPC: ${VPC_NAME}"
+
+VPC_ID=$(aws ec2 create-vpc \
+  --region "$AWS_REGION" \
+  --cidr-block "$VPC_CIDR" \
+  --tag-specifications "ResourceType=vpc,Tags=[
+    {Key=Name,Value=${VPC_NAME}},
+    {Key=Project,Value=campus-lost-and-found},
+    {Key=Course,Value=CSE363},
+    {Key=Environment,Value=${ENV_NAME}},
+    {Key=Component,Value=network},
+    {Key=Owner,Value=jana},
+    {Key=ManagedBy,Value=script:create-vpc.sh},
+    {Key=Teardown,Value=true}
+  ]" \
+  --query 'Vpc.VpcId' \
+  --output text)
+
+aws ec2 modify-vpc-attribute \
+  --region "$AWS_REGION" \
+  --vpc-id "$VPC_ID" \
+  --enable-dns-support '{"Value":true}'
+
+aws ec2 modify-vpc-attribute \
+  --region "$AWS_REGION" \
+  --vpc-id "$VPC_ID" \
+  --enable-dns-hostnames '{"Value":true}'
+
+echo "VPC created successfully: $VPC_ID"
+
+
+
+========== FILE: scripts/create-public-subnet.sh ==========
+
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${ENV_NAME:?Please set ENV_NAME}"
+: "${VPC_ID:?Please provide the VPC ID}"
+
+AWS_REGION="${AWS_REGION:-us-east-1}"
+SUBNET_CIDR="10.20.1.0/24"
+AVAILABILITY_ZONE="us-east-1a"
+SUBNET_NAME="clf-${ENV_NAME}-subnet-public-us-east-1a"
+
+echo "Creating public subnet: ${SUBNET_NAME}"
+
+SUBNET_ID=$(aws ec2 create-subnet \
+  --region "$AWS_REGION" \
+  --vpc-id "$VPC_ID" \
+  --cidr-block "$SUBNET_CIDR" \
+  --availability-zone "$AVAILABILITY_ZONE" \
+  --tag-specifications "ResourceType=subnet,Tags=[
+    {Key=Name,Value=${SUBNET_NAME}},
+    {Key=Project,Value=campus-lost-and-found},
+    {Key=Course,Value=CSE363},
+    {Key=Environment,Value=${ENV_NAME}},
+    {Key=Component,Value=network},
+    {Key=Owner,Value=jana},
+    {Key=ManagedBy,Value=script:create-public-subnet.sh},
+    {Key=Teardown,Value=true}
+  ]" \
+  --query 'Subnet.SubnetId' \
+  --output text)
+
+echo "Enabling auto-assign public IPv4..."
+
+aws ec2 modify-subnet-attribute \
+  --region "$AWS_REGION" \
+  --subnet-id "$SUBNET_ID" \
+  --map-public-ip-on-launch
+
+echo "Public subnet created successfully: ${SUBNET_ID}"
+echo "Auto-assign public IPv4 enabled."
+
+
+
+========== FILE: scripts/create-internet-gateway.sh ==========
+
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${ENV_NAME:?Please set ENV_NAME}"
+: "${VPC_ID:?Please provide the VPC ID}"
+
+AWS_REGION="${AWS_REGION:-us-east-1}"
+IGW_NAME="clf-${ENV_NAME}-igw"
+
+echo "Creating Internet Gateway: ${IGW_NAME}"
+
+IGW_ID=$(aws ec2 create-internet-gateway \
+  --region "$AWS_REGION" \
+  --tag-specifications "ResourceType=internet-gateway,Tags=[
+    {Key=Name,Value=${IGW_NAME}},
+    {Key=Project,Value=campus-lost-and-found},
+    {Key=Course,Value=CSE363},
+    {Key=Environment,Value=${ENV_NAME}},
+    {Key=Component,Value=network},
+    {Key=Owner,Value=jana},
+    {Key=ManagedBy,Value=script:create-internet-gateway.sh},
+    {Key=Teardown,Value=true}
+  ]" \
+  --query 'InternetGateway.InternetGatewayId' \
+  --output text)
+
+aws ec2 attach-internet-gateway \
+  --region "$AWS_REGION" \
+  --internet-gateway-id "$IGW_ID" \
+  --vpc-id "$VPC_ID"
+
+echo "Internet Gateway attached successfully: ${IGW_ID}"
+
+
+
+========== FILE: scripts/create-public-route-table.sh ==========
+
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${ENV_NAME:?Please set ENV_NAME}"
+: "${VPC_ID:?Please provide the VPC ID}"
+: "${IGW_ID:?Please provide the Internet Gateway ID}"
+: "${SUBNET_ID:?Please provide the Public Subnet ID}"
+
+AWS_REGION="${AWS_REGION:-us-east-1}"
+RT_NAME="clf-${ENV_NAME}-rtb-public"
+
+echo "Creating public route table: ${RT_NAME}"
+
+RT_ID=$(aws ec2 create-route-table \
+  --region "$AWS_REGION" \
+  --vpc-id "$VPC_ID" \
+  --tag-specifications "ResourceType=route-table,Tags=[
+    {Key=Name,Value=${RT_NAME}},
+    {Key=Project,Value=campus-lost-and-found},
+    {Key=Course,Value=CSE363},
+    {Key=Environment,Value=${ENV_NAME}},
+    {Key=Component,Value=network},
+    {Key=Owner,Value=jana},
+    {Key=ManagedBy,Value=script:create-public-route-table.sh},
+    {Key=Teardown,Value=true}
+  ]" \
+  --query 'RouteTable.RouteTableId' \
+  --output text)
+
+echo "Adding internet route..."
+
+aws ec2 create-route \
+  --region "$AWS_REGION" \
+  --route-table-id "$RT_ID" \
+  --destination-cidr-block "0.0.0.0/0" \
+  --gateway-id "$IGW_ID"
+
+echo "Associating route table with public subnet..."
+
+ASSOCIATION_ID=$(aws ec2 associate-route-table \
+  --region "$AWS_REGION" \
+  --route-table-id "$RT_ID" \
+  --subnet-id "$SUBNET_ID" \
+  --query 'AssociationId' \
+  --output text)
+
+echo "Public route table created successfully: ${RT_ID}"
+echo "Subnet association: ${ASSOCIATION_ID}"
+
+
+
+========== FILE: scripts/create-security-group.sh ==========
+
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${ENV_NAME:?Please set ENV_NAME}"
+: "${VPC_ID:?Please provide the VPC ID}"
+: "${TEAM_CIDR:?Please provide the team's public IP in /32 format}"
+
+AWS_REGION="${AWS_REGION:-us-east-1}"
+SG_NAME="clf-${ENV_NAME}-sg-web"
+
+echo "Creating Security Group: ${SG_NAME}"
+
+SG_ID=$(aws ec2 create-security-group \
+  --region "$AWS_REGION" \
+  --group-name "$SG_NAME" \
+  --description "Web security group for Campus Lost and Found" \
+  --vpc-id "$VPC_ID" \
+  --query 'GroupId' \
+  --output text)
+
+aws ec2 create-tags \
+  --region "$AWS_REGION" \
+  --resources "$SG_ID" \
+  --tags \
+    Key=Name,Value="$SG_NAME" \
+    Key=Project,Value=campus-lost-and-found \
+    Key=Course,Value=CSE363 \
+    Key=Environment,Value="$ENV_NAME" \
+    Key=Component,Value=network \
+    Key=Owner,Value=jana \
+    Key=ManagedBy,Value=script:create-security-group.sh \
+    Key=Teardown,Value=true
+
+echo "Allowing HTTP traffic on port 80..."
+aws ec2 authorize-security-group-ingress \
+  --region "$AWS_REGION" \
+  --group-id "$SG_ID" \
+  --protocol tcp \
+  --port 80 \
+  --cidr 0.0.0.0/0
+
+echo "Allowing SSH only from the team IP..."
+aws ec2 authorize-security-group-ingress \
+  --region "$AWS_REGION" \
+  --group-id "$SG_ID" \
+  --protocol tcp \
+  --port 22 \
+  --cidr "$TEAM_CIDR"
+
+echo "Port 5432 is intentionally NOT allowed from the internet."
+
+echo "Security Group created successfully: ${SG_ID}"
+
+
+
+========== FILE: scripts/create-ec2.sh ==========
+
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${ENV_NAME:?Please set ENV_NAME}"
+: "${SUBNET_ID:?Please provide the public subnet ID}"
+: "${SG_ID:?Please provide the security group ID}"
+: "${KEY_NAME:?Please provide the EC2 key pair name}"
+
+AWS_REGION="${AWS_REGION:-us-east-1}"
+INSTANCE_NAME="clf-${ENV_NAME}-ec2-app"
+VOLUME_NAME="clf-${ENV_NAME}-ec2-volume"
+
+echo "Looking up the latest Ubuntu 24.04 AMI..."
+
+AMI_ID=$(aws ssm get-parameter \
+  --region "$AWS_REGION" \
+  --name "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id" \
+  --query 'Parameter.Value' \
+  --output text)
+
+echo "Creating EC2 instance..."
+
+INSTANCE_ID=$(aws ec2 run-instances \
+  --region "$AWS_REGION" \
+  --image-id "$AMI_ID" \
+  --instance-type t3.micro \
+  --key-name "$KEY_NAME" \
+  --subnet-id "$SUBNET_ID" \
+  --security-group-ids "$SG_ID" \
+  --iam-instance-profile Name=LabInstanceProfile \
+  --metadata-options "HttpTokens=required,HttpPutResponseHopLimit=2" \
+  --block-device-mappings '[
+    {
+      "DeviceName":"/dev/sda1",
+      "Ebs":{
+        "VolumeSize":16,
+        "VolumeType":"gp3",
+        "Encrypted":true,
+        "DeleteOnTermination":true
+      }
+    },
+    {
+      "DeviceName":"/dev/sdf",
+      "Ebs":{
+        "VolumeSize":5,
+        "VolumeType":"gp3",
+        "Encrypted":true,
+        "DeleteOnTermination":true
+      }
+    }
+  ]' \
+  --tag-specifications \
+  "ResourceType=instance,Tags=[
+    {Key=Name,Value=${INSTANCE_NAME}},
+    {Key=Project,Value=campus-lost-and-found},
+    {Key=Course,Value=CSE363},
+    {Key=Environment,Value=${ENV_NAME}},
+    {Key=Component,Value=compute},
+    {Key=Owner,Value=jana},
+    {Key=ManagedBy,Value=script:create-ec2.sh},
+    {Key=Teardown,Value=true}
+  ]" \
+  "ResourceType=volume,Tags=[
+    {Key=Name,Value=${VOLUME_NAME}},
+    {Key=Project,Value=campus-lost-and-found},
+    {Key=Course,Value=CSE363},
+    {Key=Environment,Value=${ENV_NAME}},
+    {Key=Component,Value=compute},
+    {Key=Owner,Value=jana},
+    {Key=ManagedBy,Value=script:create-ec2.sh},
+    {Key=Teardown,Value=true}
+  ]" \
+  --query 'Instances[0].InstanceId' \
+  --output text)
+
+echo "EC2 instance created successfully: ${INSTANCE_ID}"
+echo "AMI used: ${AMI_ID}"
+echo "Instance type: t3.micro"
+echo "Root volume: 16 GB gp3 encrypted"
+echo "Data volume: 5 GB gp3 encrypted"
+
+
+
+========== FILE: scripts/setup-data-volume.sh ==========
+
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${DATA_DEVICE:?Please provide the data volume device, e.g. /dev/nvme1n1}"
+
+MOUNT_POINT="/mnt/data"
+DATA_DIRECTORY="/mnt/data/postgres"
+
+if [[ $EUID -ne 0 ]]; then
+  echo "Please run this script with sudo."
+  exit 1
+fi
+
+if [[ ! -b "$DATA_DEVICE" ]]; then
+  echo "Error: Invalid data volume device."
+  exit 1
+fi
+
+ROOT_SOURCE=$(findmnt -n -o SOURCE /)
+ROOT_DISK=$(lsblk -no PKNAME "$ROOT_SOURCE" | head -n 1)
+DATA_DISK=$(lsblk -no PKNAME "$DATA_DEVICE" | head -n 1)
+
+if [[ "$DATA_DEVICE" == "$ROOT_SOURCE" || \
+      "$(basename "$DATA_DEVICE")" == "$ROOT_DISK" || \
+      "$DATA_DISK" == "$ROOT_DISK" ]]; then
+  echo "Error: Selected device may be the root disk. Aborting."
+  exit 1
+fi
+
+if findmnt -rn -S "$DATA_DEVICE" >/dev/null; then
+  echo "Error: Device is already mounted."
+  exit 1
+fi
+
+FILESYSTEM=$(blkid -o value -s TYPE "$DATA_DEVICE" || true)
+
+if [[ -z "$FILESYSTEM" ]]; then
+  echo "Creating ext4 filesystem..."
+  mkfs.ext4 "$DATA_DEVICE"
+elif [[ "$FILESYSTEM" != "ext4" ]]; then
+  echo "Error: Existing filesystem is not ext4. Aborting."
+  exit 1
+fi
+
+UUID=$(blkid -o value -s UUID "$DATA_DEVICE")
+
+mkdir -p "$MOUNT_POINT"
+
+if ! grep -q "UUID=${UUID}" /etc/fstab; then
+  echo "UUID=${UUID} ${MOUNT_POINT} ext4 defaults,nofail 0 2" >> /etc/fstab
+fi
+
+mount "$MOUNT_POINT"
+mkdir -p "$DATA_DIRECTORY"
+
+echo "Data volume setup completed successfully."
+echo "Mounted at: ${MOUNT_POINT}"
+echo "PostgreSQL directory: ${DATA_DIRECTORY}"
+
+
+
+========== FILE: docs/deployment/network-and-compute.md ==========
+
+# Network and Compute Documentation
+
+
+
+**Project:** Campus Lost and Found  
+
+**Owner:** Jana  
+
+**Scope:** Compute and Networking
+
+
+
+## 1. AWS Region and Availability Zone
+
+
+
+- AWS Region: `us-east-1`
+
+- Availability Zone: `us-east-1a`
+
+
+
+## 2. VPC Configuration
+
+
+
+- VPC CIDR: `10.20.0.0/16`
+
+- DNS support and DNS hostnames are enabled.
+
+- The VPC is used for the Campus Lost and Found application infrastructure.
+
+
+
+## 3. Subnet Configuration
+
+
+
+**Public Subnet**
+
+- CIDR: `10.20.1.0/24`
+
+- Availability Zone: `us-east-1a`
+
+- Auto-assign public IPv4: Enabled
+
+
+
+**Reserved Private Subnet**
+
+- CIDR: `10.20.2.0/24`
+
+- Reserved for future use.
+
+- Not created in the MVP.
+
+
+
+## 4. Internet Connectivity
+
+
+
+- An Internet Gateway is attached to the VPC.
+
+- The public subnet is associated with a public route table.
+
+- The route table includes a default route (`0.0.0.0/0`) to the Internet Gateway.
+
+- No NAT Gateway or Elastic IP is used in the MVP.
+
+
+
+## 5. Security Group Rules
+
+
+
+| Protocol | Port | Source | Rule |
+
+|---|---:|---|---|
+
+| HTTP | 80 | `0.0.0.0/0` | Allowed |
+
+| SSH | 22 | Team public IP `/32` | Allowed |
+
+| PostgreSQL | 5432 | Internet | Blocked |
+
+
+
+PostgreSQL is not exposed publicly. The application communicates with the database through the internal Docker Compose network.
+
+
+
+## 6. EC2 Configuration
+
+
+
+- Instance type: `t3.micro`
+
+- Operating System: Ubuntu Server 24.04 LTS
+
+- AMI: Latest Canonical Ubuntu 24.04 AMI retrieved through the AWS public SSM parameter.
+
+- Root volume: 16 GB gp3, encrypted.
+
+- Data volume: 5 GB gp3, encrypted.
+
+- Instance profile: `LabInstanceProfile`
+
+- IMDSv2: Required
+
+- Metadata hop limit: 2
+
+
+
+## 7. Data Volume Setup
+
+
+
+The additional EBS data volume is prepared using `setup-data-volume.sh`.
+
+
+
+- Mount point: `/mnt/data`
+
+- Filesystem: ext4
+
+- Persistent mounting: Configured using the volume UUID in `/etc/fstab`.
+
+- Mount option: `nofail`
+
+- PostgreSQL data directory: `/mnt/data/postgres`
+
+
+
+The correct data device must be identified on the EC2 instance before running the setup script.
+
+
+
+## 8. Network Boundary Verification (T6)
+
+
+
+The network boundary test verifies that allowed traffic can reach the application while restricted traffic remains blocked.
+
+
+
+| Test | Expected Result |
+
+|---|---|
+
+| Access application through HTTP port 80 | Allowed |
+
+| SSH access from the approved team IP `/32` | Allowed |
+
+| Access PostgreSQL through public port 5432 | Blocked |
+
+| Access PostgreSQL through the internal Compose network | Allowed |
+
+
+
+**Evidence to collect after deployment:**
+
+- Security Group inbound rules.
+
+- Successful application access through the public URL.
+
+- Verification that PostgreSQL is not publicly accessible.
+
+
+
+**Test Owner:** Jana
+
+
+
+## 9. Integration Handoff
+
+
+
+The following information should be shared with the integration team after the infrastructure is created:
+
+
+
+- VPC ID
+
+- Public Subnet ID
+
+- Internet Gateway ID
+
+- Route Table ID
+
+- Security Group ID
+
+- EC2 Instance ID
+
+- Public IP address or public URL
+
+
+
+**Important:** AWS resources are created and operated by the Solution Architect. This document describes the configuration and verification requirements; it does not mean the resources have already been deployed or tested.
+
+
+
+
+========== FILE: tests/verification/network-tests.md ==========
+
+# Network Allowed and Blocked Tests
+
+
+
+**Project:** Campus Lost and Found  
+
+**Test Owner:** Jana  
+
+**Related Task:** Task 7 - Prepare allowed/blocked network tests
+
+
+
+## 1. Test Objective
+
+
+
+The objective is to verify that the network allows only the required traffic and blocks unauthorized access to restricted services.
+
+
+
+These tests are prepared for execution after the AWS infrastructure is deployed.
+
+
+
+## 2. Network Test Cases
+
+
+
+| Test ID | Test Description | Source | Destination | Port | Expected Result |
+
+|---|---|---|---|---|---|
+
+| N1 | Access the web application | Internet | EC2 Public IP | 80 | Allowed |
+
+| N2 | SSH access from an approved team IP | Team IP `/32` | EC2 Public IP | 22 | Allowed |
+
+| N3 | SSH access from an unauthorized IP | Unauthorized IP | EC2 Public IP | 22 | Blocked |
+
+| N4 | Access PostgreSQL from the internet | Internet | EC2 Public IP | 5432 | Blocked |
+
+| N5 | Access PostgreSQL from the application container | App container | Database container | 5432 | Allowed |
+
+
+
+## 3. Test Execution Methods
+
+
+
+- **N1:** Open the application public URL in a web browser and check that it responds.
+
+- **N2:** Attempt SSH access using an approved team IP address.
+
+- **N3:** Attempt SSH access from an IP address that is not included in the Security Group rule.
+
+- **N4:** Attempt to connect to PostgreSQL through the EC2 public IP on port 5432.
+
+- **N5:** Verify that the application container can communicate with the database container through the internal Docker Compose network.
+
+
+
+## 4. Expected Results
+
+
+
+- HTTP traffic on port 80 should be accessible.
+
+- SSH traffic on port 22 should be accessible only from approved team IP addresses.
+
+- SSH traffic from unauthorized IP addresses should be blocked.
+
+- PostgreSQL port 5432 should not be accessible from the public internet.
+
+- The application should communicate with PostgreSQL internally.
+
+
+
+## 5. Evidence to Collect
+
+
+
+After deployment, collect the following evidence:
+
+
+
+- Screenshot of the Security Group inbound rules.
+
+- Screenshot showing successful access to the application.
+
+- Evidence of SSH access from an approved IP.
+
+- Evidence that SSH access from an unauthorized IP is blocked.
+
+- Evidence that PostgreSQL is not publicly accessible.
+
+- Evidence of successful internal communication between the application and database containers.
+
+
+
+## 6. Test Status
+
+
+
+**Status:** Prepared - Not Executed
+
+
+
+The tests will be executed after the Solution Architect deploys the AWS infrastructure.
+
+
+
+**Important:** No AWS resources have been created or tested as part of preparing this document.
+
+
+
+
+========== FILE: docs/integration/shared-configuration.md ==========
+
+# Shared technical configuration and integration requirements
+
+**Owner:** Solution Architect (Noreen). Changes need the Solution Architect's review because every area depends on this file.
+
+This file is the **contract** between areas. If your work needs a value that differs from what is written here, open a PR that updates this file first.
+
+---
+
+## 1. Fixed platform values
+
+| Item | Value | Used by |
+|------|-------|---------|
+| AWS region | `us-east-1` | All |
+| Availability Zone | `us-east-1a` | Network, compute, EBS |
+| VPC CIDR | `10.20.0.0/16` | Network |
+| Public subnet CIDR | `10.20.1.0/24` (us-east-1a) | Network, compute |
+| Reserved for future private subnet | `10.20.2.0/24` (not created in MVP) | Network |
+| EC2 instance type | `t3.micro` (2 vCPU, 1 GiB RAM) | Compute |
+| AMI | Ubuntu Server 24.04 LTS (x86_64), latest Canonical AMI in us-east-1 looked up at launch, not hard-coded | Compute, scripts |
+| Root volume | 16 GB gp3, encrypted | Compute |
+| Data volume | 5 GB gp3, encrypted, same AZ as EC2 | EBS |
+| Data mount point | `/mnt/data` (ext4, mounted by UUID in `/etc/fstab` with `nofail`) | EBS, Docker |
+| Database data directory | `/mnt/data/postgres` | EBS, Docker |
+| Instance metadata | IMDSv2 required, `http-put-response-hop-limit = 2` | Compute, app |
+| Instance profile | `LabInstanceProfile` (role `LabRole`) | IAM, compute, app |
+| Elastic IP / NAT Gateway | **Not used** | Network, cost |
+
+## 2. Network and ports
+
+| Flow | Port | Allowed? |
+|------|------|----------|
+| Internet → EC2 (HTTP) | TCP 80 | Allowed from `0.0.0.0/0` |
+| Team → EC2 (SSH) | TCP 22 | Allowed **only** from team members' current public IP /32 (or use EC2 Instance Connect) |
+| Internet → EC2 (PostgreSQL) | TCP 5432 | **Blocked**: not in security group and not published by Docker |
+| Host port 80 → app container | 80 → 8000 | Published |
+| app → db (Compose internal network) | 5432 | Internal bridge network only |
+| EC2 → S3 | HTTPS 443 | Via IGW, or S3 gateway endpoint if instructor approves |
+
+Boundary tests must prove the allowed rows work and the blocked rows fail.
+
+## 3. Containers (Docker Compose)
+
+| Service | Image base | Container port | Host port | User | Restart | Health check |
+|---------|-----------|----------------|-----------|------|---------|--------------|
+| `app` | `python:3.12-slim` (final choice documented in the base-image ADR) | 8000 | 80 | non-root (`appuser`, UID 10001) | `unless-stopped` | `GET /healthz` returns 200 |
+| `db` | `postgres:16` (or `postgres:16-alpine`) | 5432 | **none** | `postgres` | `unless-stopped` | `pg_isready -U $POSTGRES_USER -d $POSTGRES_DB` |
+
+- Compose file name: `compose.yaml` in the repository root.
+- Networks: one internal bridge network named `backend`; only `app` publishes a port.
+- `app` must `depends_on: db` with `condition: service_healthy`.
+- Memory limits are required (total must fit 1 GiB RAM with the OS): suggested starting point `app` 256 MiB, `db` 384 MiB. Ali tunes and documents the final values.
+- Volume: `${POSTGRES_DATA_DIR}:/var/lib/postgresql/data` (bind mount).
+
+## 4. Environment variables
+
+All variables are listed in [`.env.example`](../../.env.example). The app must read configuration **only** from environment variables.
+
+| Variable | Example | Consumer | Notes |
+|----------|---------|----------|-------|
+| `ENV_NAME` | `dev-hana`, `shared` | scripts, naming | See naming convention |
+| `APP_ENV` | `development` / `production` | app | |
+| `LOG_LEVEL` | `info` | app | |
+| `APP_PORT` | `8000` | app, Dockerfile | Container port |
+| `HOST_HTTP_PORT` | `80` | compose | Host port |
+| `WEB_CONCURRENCY` | `1` | app | Uvicorn workers |
+| `APP_SECRET_KEY` | random | app | Never committed |
+| `MAX_UPLOAD_BYTES` | `5242880` | app | 5 MB limit |
+| `ALLOWED_IMAGE_TYPES` | `image/jpeg,image/png` | app | Checked by magic bytes, not only by extension/header |
+| `POSTGRES_HOST` | `db` | app | Compose service name |
+| `POSTGRES_PORT` | `5432` | app | |
+| `POSTGRES_DB` | `lostfound` | app, db | |
+| `POSTGRES_USER` | `lostfound_app` | app, db | |
+| `POSTGRES_PASSWORD` | secret | app, db | Never committed |
+| `POSTGRES_DATA_DIR` | `/mnt/data/postgres` | compose | Bind mount source |
+| `AWS_REGION` / `AWS_DEFAULT_REGION` | `us-east-1` | app, scripts | |
+| `S3_BUCKET_NAME` | `clf-shared-photos-123456789012` | app, scripts | From naming convention |
+| `S3_PHOTO_PREFIX` | `reports/` | app | |
+| `S3_BACKUP_PREFIX` | `backups/db/` | scripts | |
+| `PRESIGNED_URL_TTL_SECONDS` | `300` | app/tests | Storage-test demo only |
+| `AWS_PROFILE` | empty on EC2 | app (local only) | Never set access keys |
+
+## 5. Application interface contract
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `GET` | `/` | Home / search page (filters: `q`, `location`, `type`, `status`) |
+| `GET` | `/reports/new` | Report form |
+| `POST` | `/reports` | Create report (multipart form with optional photo) → shows report ID and edit code |
+| `GET` | `/reports/{report_id}` | Report detail |
+| `GET` | `/reports/{report_id}/photo` | Streams the photo from S3 through LabRole |
+| `POST` | `/reports/{report_id}/photo` | Replace photo (requires edit code) → new S3 object version, same key |
+| `POST` | `/reports/{report_id}/claim` | Mark as claimed (requires edit code) |
+| `GET` | `/healthz` | Liveness: returns `{"status":"ok"}` and 200 |
+| `GET` | `/readyz` | Readiness: checks DB connection (and optionally S3 `HeadBucket`) |
+
+Error rules: invalid type or size returns **HTTP 400/413** with a user-friendly message; a wrong edit code returns **403**.
+
+## 6. Data contract
+
+### PostgreSQL table `reports` (initial schema, owned by the app; changes via PR)
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | `UUID` primary key | Report ID shown to the user |
+| `type` | `TEXT` check in (`lost`, `found`) | |
+| `title` | `TEXT` not null | Short item name |
+| `description` | `TEXT` | |
+| `campus_location` | `TEXT` not null | From a fixed list of campus locations |
+| `event_date` | `DATE` not null | Date lost/found |
+| `contact_note` | `TEXT` null | Synthetic only |
+| `photo_s3_key` | `TEXT` null | e.g. `reports/<id>/photo` |
+| `photo_content_type` | `TEXT` null | `image/jpeg` or `image/png` |
+| `status` | `TEXT` check in (`open`, `claimed`, `closed`) default `open` | |
+| `edit_code_hash` | `TEXT` not null | Hash only, never plain text |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | |
+
+### S3 layout (bucket `clf-<env>-photos-<account-id>`)
+
+| Prefix | Content | Notes |
+|--------|---------|-------|
+| `reports/<report_id>/photo` | Report photo | Replacing a photo overwrites the **same key** so versioning keeps history |
+| `backups/db/<YYYYMMDDTHHMMSSZ>.dump` | `pg_dump -Fc` output | Uploaded by backup script |
+| `test/` | Storage-test artifacts | Deleted at teardown |
+
+Bucket settings (all required): Block Public Access (all four), versioning **enabled**, default encryption SSE-S3, bucket policy denying `aws:SecureTransport = false`, lifecycle rule expiring **noncurrent versions after 30 days**.
+
+## 7. Integration hand-offs
+
+| From | To | What is handed over |
+|------|----|---------------------|
+| Jana (network/compute) | Nour, Ali, Maryam | VPC/subnet/SG IDs, instance ID, how to get the current public IP |
+| Nour (IAM/storage) | Hana, Ali, Maryam | Bucket name, confirmed LabRole permissions, `/mnt/data` mounted and owned correctly |
+| Hana (app) | Ali | App entry point (`uvicorn ...:app`), `requirements.txt`, health endpoints, required env vars |
+| Ali (Docker) | Jana, Maryam, Jowairya | `compose.yaml`, start/stop commands, image sizes and optimization results |
+| Maryam (automation) | All | Scripts for restart, status, IP check, backup, teardown; cost tracker |
+| All | Jowairya | Evidence for T1–T8, recovery tests, contribution notes |
+| Noreen (architecture) | All | Diagram, workflow mapping, ADRs, updates to this file |
+
+## 8. Verification test IDs
+
+The proposal defines tests **T1–T8**; Jowairya owns the final list in [`tests/verification/`](../../tests/verification/). Every area must produce the evidence its tests need.
+
+
+
+========== FILE: docs/conventions/aws-naming.md ==========
+
+# AWS resource naming and tagging convention
+
+**Owner:** Solution Architect (Noreen). Applies to every AWS resource the team creates, in any Learner Lab or in a shared account.
+
+## 1. Pattern
+
+```
+clf-<env>-<component>[-<qualifier>]
+```
+
+| Part | Meaning | Allowed values |
+|------|---------|----------------|
+| `clf` | Project prefix (Campus Lost and Found) | fixed |
+| `<env>` | Environment | `shared` (shared or integration environment), `dev-<member>` (personal Learner Lab, e.g. `dev-jana`), `test` (short-lived test runs) |
+| `<component>` | What it is | see table below |
+| `<qualifier>` | Optional: AZ, sequence, date, account ID | e.g. `use1a`, `01`, `20261215` |
+
+Rules:
+
+- Lowercase letters, digits and hyphens only; no spaces or underscores (S3 and many tags reject them).
+- Keep names under 63 characters (S3 limit).
+- Member names in `dev-<member>` use first names in lowercase: `noreen`, `jana`, `nour`, `hana`, `ali`, `maryam`, `jowairya`.
+- Never put secrets, student IDs or personal data in names.
+- Because environments can live in different accounts, **scripts derive names from `ENV_NAME`** and never hard-code them.
+
+## 2. Resource names
+
+| Resource | Name / Name tag | Example (`env = shared`) |
+|----------|-----------------|--------------------------|
+| VPC | `clf-<env>-vpc` | `clf-shared-vpc` |
+| Public subnet | `clf-<env>-subnet-public-<az>` | `clf-shared-subnet-public-use1a` |
+| Internet Gateway | `clf-<env>-igw` | `clf-shared-igw` |
+| Route table (public) | `clf-<env>-rtb-public` | `clf-shared-rtb-public` |
+| Security group (web) | `clf-<env>-sg-web` | `clf-shared-sg-web` |
+| S3 gateway endpoint | `clf-<env>-vpce-s3` | `clf-shared-vpce-s3` |
+| EC2 instance | `clf-<env>-ec2-app` | `clf-shared-ec2-app` |
+| Key pair | `clf-<env>-key-<member>` | `clf-shared-key-jana` |
+| EBS root volume | `clf-<env>-ebs-root` | `clf-shared-ebs-root` |
+| EBS data volume | `clf-<env>-ebs-data` | `clf-shared-ebs-data` |
+| EBS snapshot | `clf-<env>-snap-data-<yyyymmddThhmm>` | `clf-shared-snap-data-20261215T1400` |
+| S3 bucket (photos + backups) | `clf-<env>-photos-<account-id>` | `clf-shared-photos-123456789012` |
+| Docker images | `clf-app:<git-sha>` / `clf-app:latest` | `clf-app:3f2a1c9` |
+| Compose project | `clf` | `clf` |
+| Containers | `clf-app`, `clf-db` | |
+| IAM | **Not created**: use `LabRole` / `LabInstanceProfile` | |
+
+The account ID suffix on the bucket keeps names globally unique across seven Learner Lab accounts. In the bucket name only, `dev-<member>` stays as-is, for example `clf-dev-nour-photos-123456789012`.
+
+## 3. Required tags
+
+Apply to every resource that supports tags (use `--tag-specifications` at creation time).
+
+| Key | Value | Example |
+|-----|-------|---------|
+| `Name` | Name from section 2 | `clf-shared-ec2-app` |
+| `Project` | `campus-lost-and-found` | |
+| `Course` | `CSE363` | |
+| `Environment` | `<env>` | `shared`, `dev-jana` |
+| `Component` | `network`, `compute`, `storage`, `iam`, `app`, `backup` | `compute` |
+| `Owner` | Responsible member's first name | `jana` |
+| `ManagedBy` | `aws-cli` / `script:<name>` / `console` | `script:restart.sh` |
+| `Teardown` | `true` (delete at end of project) | `true` |
+
+Tags let the automation and teardown scripts find every project resource with:
+
+```bash
+aws resourcegroupstaggingapi get-resources --tag-filters Key=Project,Values=campus-lost-and-found
+```
+
+## 4. Local and Git names
+
+| Item | Convention |
+|------|-----------|
+| Script files | `scripts/<verb>-<object>.sh`, e.g. `scripts/check-status.sh`, `scripts/backup-db.sh` |
+| Evidence files | `tests/verification/evidence/T<n>-<short-name>-<yyyymmdd>.<ext>` |
+| ADR files | `docs/architecture/decisions/ADR-<nnn>-<title>.md` |
+
