@@ -70,12 +70,14 @@ Expected values:
 
 ## 4. Format and mount the original volume
 
-On the EC2 instance, make sure the storage script and the required `infra.env` configuration are available.
+The mount script runs on the EC2 instance, not on the operator's local machine.
 
-Run:
+Make the script available on EC2 through the project's approved file-transfer method. The script does not require `infra.env`.
+
+Run on EC2, replacing the example ID with the actual volume ID:
 
 ```bash
-sudo bash scripts/aws/storage/mount-ebs-volume.sh
+sudo bash mount-ebs-volume.sh vol-xxxxxxxx
 ```
 
 The script:
@@ -181,12 +183,14 @@ Expected values:
 
 ## 7. Verify restored data in read-only mode
 
-Make the restored volume ID available in the EC2 instance's local `infra.env` without committing that file.
+The restored-volume mount script runs on EC2 and does not require `infra.env`.
 
-On the EC2 instance, run:
+Make the script available on EC2 through the project's approved file-transfer method.
+
+Run on EC2, replacing the example ID with the actual restored volume ID:
 
 ```bash
-sudo bash scripts/aws/storage/mount-restored-ebs-volume.sh
+sudo bash mount-restored-ebs-volume.sh vol-xxxxxxxx
 ```
 
 The script identifies the restored NVMe device, checks that it contains an ext4 filesystem, and mounts it at:
