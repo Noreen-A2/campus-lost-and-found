@@ -30,4 +30,12 @@ SUBNET_ID=$(aws ec2 create-subnet \
   --query 'Subnet.SubnetId' \
   --output text)
 
+echo "Enabling auto-assign public IPv4..."
+
+aws ec2 modify-subnet-attribute \
+  --region "$AWS_REGION" \
+  --subnet-id "$SUBNET_ID" \
+  --map-public-ip-on-launch
+
 echo "Public subnet created successfully: ${SUBNET_ID}"
+echo "Auto-assign public IPv4 enabled."
