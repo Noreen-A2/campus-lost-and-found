@@ -55,3 +55,26 @@ def test_app_starts_when_mcp_enabled_without_agent(monkeypatch):
     finally:
         get_settings.cache_clear()
     assert "/health" in {route.path for route in app.routes}
+
+
+def test_mcp_enabled_surfaces_unrelated_import_errors(monkeypatch):
+    """A broken import inside agent.py must not be hidden by the fallback."""
+    import importlib
+
+    from app.config import get_settings
+
+    real_import_module = importlib.import_module
+
+    def fake_import_module(name, *args, **kwargs):
+        if name == "app.routes.agent":
+            raise ModuleNotFoundError("No module named 'some_llm_sdk'", name="some_llm_sdk")
+        return real_import_module(name, *args, **kwargs)
+
+    monkeypatch.setattr(importlib, "import_module", fake_import_module)
+    monkeypatch.setenv("MCP_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(ModuleNotFoundError):
+            create_app()
+    finally:
+        get_settings.cache_clear()
