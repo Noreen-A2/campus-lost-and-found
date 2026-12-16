@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Campus Lost &amp; Found{% endblock %}</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header>
+    <div class="container">
+      <a class="brand" href="/">Campus Lost &amp; Found</a>
+      <nav>
+        <a href="/">Browse</a>
+        <a class="btn" href="/submit">+ Submit Report</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+  <footer>
+    Campus Lost &amp; Found &middot; No login required &middot; Keep your edit code safe
+  </footer>
+</body>
+</html>

@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from functools import lru_cache
 from pathlib import Path
 from typing import Tuple
 
@@ -98,15 +99,29 @@ class S3Storage(StorageBackend):
         )
 
 
-def build_storage(cfg: Settings) -> StorageBackend:
-    backend = cfg.storage_backend.strip().lower()
+@lru_cache(maxsize=4)
+def _cached_storage(
+    backend: str,
+    local_storage_dir: str,
+    s3_bucket_name: str,
+    aws_region: str,
+) -> StorageBackend:
     if backend == "local":
-        return LocalStorage(cfg.local_storage_dir)
+        return LocalStorage(local_storage_dir)
     if backend == "s3":
-        return S3Storage(cfg.s3_bucket_name, cfg.aws_region)
+        return S3Storage(s3_bucket_name, aws_region)
     if backend == "azure_blob":
         raise NotImplementedError("AzureBlobStorage is implemented in issue #28")
-    raise ValueError(f"Unsupported STORAGE_BACKEND: {cfg.storage_backend}")
+    raise ValueError(f"Unsupported STORAGE_BACKEND: {backend}")
+
+
+def build_storage(cfg: Settings) -> StorageBackend:
+    return _cached_storage(
+        cfg.storage_backend.strip().lower(),
+        cfg.local_storage_dir,
+        cfg.s3_bucket_name,
+        cfg.aws_region,
+    )
 
 
 def get_storage() -> StorageBackend:

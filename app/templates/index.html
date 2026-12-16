@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Browse Reports · Campus Lost &amp; Found{% endblock %}
+{% block content %}
+  <div class="card">
+    <form class="filter-form" method="get" action="/">
+      <div>
+        <label for="q">Keyword</label>
+        <input id="q" name="q" type="text" placeholder="e.g. bottle, keys" value="{{ q }}" />
+      </div>
+      <div>
+        <label for="location">Location</label>
+        <input id="location" name="location" type="text" placeholder="e.g. Library" value="{{ location }}" />
+      </div>
+      <div>
+        <label for="type">Type</label>
+        <select id="type" name="type">
+          <option value="" {% if not report_type %}selected{% endif %}>All types</option>
+          <option value="lost" {% if report_type == "lost" %}selected{% endif %}>Lost</option>
+          <option value="found" {% if report_type == "found" %}selected{% endif %}>Found</option>
+        </select>
+      </div>
+      <div>
+        <label for="status">Status</label>
+        <select id="status" name="status">
+          <option value="open" {% if status == "open" %}selected{% endif %}>Open</option>
+          <option value="claimed" {% if status == "claimed" %}selected{% endif %}>Claimed</option>
+          <option value="all" {% if status == "all" %}selected{% endif %}>All</option>
+        </select>
+      </div>
+      <div>
+        <button class="btn" type="submit">Filter</button>
+      </div>
+    </form>
+  </div>
+
+  {% if reports %}
+    <div class="grid">
+      {% for r in reports %}
+        <article class="card">
+          {% if r.photo_s3_key %}
+            <img class="thumb" src="/reports/{{ r.id }}/photo" alt="{{ r.title }}" />
+          {% endif %}
+          <div>
+            <span class="badge badge-{{ r.report_type }}">{{ r.report_type }}</span>
+            {% if r.status == "claimed" %}
+              <span class="badge badge-claimed">claimed</span>
+            {% endif %}
+          </div>
+          <h3><a href="/reports/{{ r.id }}">{{ r.title }}</a></h3>
+          <p class="muted">{{ r.campus_location }} &middot; {{ r.item_date }}</p>
+          <p>{{ r.description[:120] }}{% if r.description|length > 120 %}&hellip;{% endif %}</p>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card">
+      <p class="muted">No reports match your filters yet. <a href="/submit">Submit the first one.</a></p>
+    </div>
+  {% endif %}
+{% endblock %}
