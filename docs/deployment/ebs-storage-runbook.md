@@ -1,0 +1,280 @@
+
+# AWS EBS Storage Runbook
+
+**Issue:** #9 — Encrypted EBS data volume, mount, snapshot and restore  
+**Owner:** Nour (Identity & Storage)  
+**AWS operator:** Noreen  
+**Region:** `us-east-1`  
+**Availability Zone:** `us-east-1a`
+
+## 1. Purpose
+
+This runbook describes how to create, mount, snapshot, restore, and verify the project's encrypted EBS data volume.
+
+The original data volume must remain untouched during the restore demonstration. The restored volume is mounted separately at `/mnt/data-restore` in read-only mode.
+
+AWS resource creation and cloud execution are performed by Noreen using the shared AWS Academy Learner Lab account.
+
+## 2. Prerequisites
+
+Before starting:
+
+- The EC2 instance must already exist and be running.
+- The EC2 instance must be in `us-east-1a`.
+- The instance must use the `LabInstanceProfile` instance profile.
+- AWS CLI must be configured for the Learner Lab session.
+- `jq` must be installed on the machine running the AWS storage scripts.
+- The local `infra.env` must contain the correct `INSTANCE_ID`, region, and AZ.
+- Never commit `infra.env` or AWS credentials to GitHub.
+
+Copy the example configuration if needed:
+
+```bash
+cp infra.env.example infra.env
+```
+
+Update the local configuration with the actual resource IDs.
+
+## 3. Create and attach the encrypted EBS volume
+
+Run from the repository root on the AWS operator's machine:
+
+```bash
+bash scripts/aws/storage/create-ebs-volume.sh
+```
+
+The script creates a 5 GB encrypted gp3 volume in `us-east-1a`, tags it, and attaches it to the configured EC2 instance.
+
+Save the printed volume ID in the local `infra.env`:
+
+```bash
+DATA_VOLUME_ID=vol-xxxxxxxx
+```
+
+Verify the volume in AWS:
+
+```bash
+aws ec2 describe-volumes \
+  --volume-ids "$DATA_VOLUME_ID" \
+  --region us-east-1 \
+  --query 'Volumes[0].[State,Size,VolumeType,Encrypted,AvailabilityZone]'
+```
+
+Expected values:
+
+- State: `in-use`
+- Size: `5`
+- Volume type: `gp3`
+- Encrypted: `true`
+- Availability Zone: `us-east-1a`
+
+## 4. Format and mount the original volume
+
+On the EC2 instance, make sure the storage script and the required `infra.env` configuration are available.
+
+Run:
+
+```bash
+sudo bash scripts/aws/storage/mount-ebs-volume.sh
+```
+
+The script:
+
+- Identifies the attached EBS device using its NVMe serial.
+- Checks that the device is not already mounted or used as swap.
+- Checks for existing filesystem signatures.
+- Creates an ext4 filesystem only when no existing filesystem is detected.
+- Adds a UUID-based entry to `/etc/fstab`.
+- Mounts the volume at `/mnt/data`.
+- Creates `/mnt/data/postgres`.
+
+Verify the mount:
+
+```bash
+findmnt /mnt/data
+ls -la /mnt/data
+ls -ld /mnt/data/postgres
+```
+
+Verify the persistent mount entry:
+
+```bash
+grep -v '^[[:space:]]*#' /etc/fstab
+```
+
+The entry should use the filesystem UUID and include `nofail`.
+
+Do not run the formatting/mount script again if the volume is already mounted. Verify the existing mount instead.
+
+## 5. Create an encrypted snapshot
+
+After the original volume is attached and mounted, run from the operator's machine:
+
+```bash
+bash scripts/aws/storage/create-ebs-snapshot.sh
+```
+
+The script checks that the source volume is encrypted and belongs to the project, creates a snapshot, waits for completion, and verifies snapshot encryption.
+
+Save the printed snapshot ID in local `infra.env`:
+
+```bash
+DATA_SNAPSHOT_ID=snap-xxxxxxxx
+```
+
+Verify the snapshot:
+
+```bash
+aws ec2 describe-snapshots \
+  --snapshot-ids "$DATA_SNAPSHOT_ID" \
+  --region us-east-1 \
+  --query 'Snapshots[0].[State,Encrypted,VolumeSize,StartTime]'
+```
+
+Expected values:
+
+- State: `completed`
+- Encrypted: `true`
+- Volume size: `5`
+
+**Consistency note:** An EBS snapshot of a running volume is generally crash-consistent. It is not a substitute for a PostgreSQL logical backup or an application-consistent database backup.
+
+## 6. Restore the snapshot to a separate volume
+
+Run from the operator's machine:
+
+```bash
+bash scripts/aws/storage/restore-ebs-snapshot.sh
+```
+
+The script:
+
+- Verifies that the source snapshot is completed and encrypted.
+- Checks that the target EC2 instance is in the configured AZ.
+- Creates a new gp3 volume from the snapshot.
+- Attaches it using `/dev/sdg`.
+- Verifies that the restored volume is encrypted and attached.
+
+Save the printed ID in local `infra.env`:
+
+```bash
+RESTORED_VOLUME_ID=vol-xxxxxxxx
+```
+
+Verify the restored volume:
+
+```bash
+aws ec2 describe-volumes \
+  --volume-ids "$RESTORED_VOLUME_ID" \
+  --region us-east-1 \
+  --query 'Volumes[0].[State,Encrypted,AvailabilityZone,Attachments[0].InstanceId]'
+```
+
+Expected values:
+
+- State: `in-use`
+- Encrypted: `true`
+- Availability Zone: `us-east-1a`
+- Attached instance: the configured EC2 instance ID
+
+**Important:** The restore script does not detach, delete, format, or mount the original volume. It does not format or mount the restored volume either.
+
+## 7. Verify restored data in read-only mode
+
+Make the restored volume ID available in the EC2 instance's local `infra.env` without committing that file.
+
+On the EC2 instance, run:
+
+```bash
+sudo bash scripts/aws/storage/mount-restored-ebs-volume.sh
+```
+
+The script identifies the restored NVMe device, checks that it contains an ext4 filesystem, and mounts it at:
+
+```text
+/mnt/data-restore
+```
+
+The mount uses:
+
+```text
+ro,noload
+```
+
+This provides read-only access without replaying the ext4 journal.
+
+Inspect the restored contents:
+
+```bash
+findmnt /mnt/data-restore
+ls -la /mnt/data-restore
+ls -la /mnt/data-restore/postgres
+```
+
+Verify that the mount options include `ro`.
+
+After verification, unmount the restored volume:
+
+```bash
+sudo umount /mnt/data-restore
+```
+
+Do not run `mkfs`, filesystem repair commands, or the original volume mount script against the restored volume.
+
+## 8. Learner Lab restore restrictions
+
+AWS Academy Learner Lab may restrict certain EC2/EBS API operations depending on the lab policy and current permissions.
+
+If snapshot restoration is denied:
+
+1. Do not repeatedly retry the operation.
+2. Keep the original volume and snapshot intact.
+3. Capture the exact AWS CLI error message.
+4. Record the command that failed and the date/time.
+5. Capture a screenshot of the error if required for project evidence.
+6. Document the restriction instead of claiming that restore succeeded.
+
+Record the actual result below after Noreen runs the operation:
+
+```text
+Restore attempt: [Success / Blocked]
+
+Command:
+[Paste the exact command]
+
+Exact AWS error:
+[Paste the exact error message, if blocked]
+
+Date and time:
+[Record execution date/time]
+
+Evidence:
+[Add screenshot path or evidence link]
+```
+
+Do not invent an AWS error message or mark the restore as successful without execution evidence.
+
+## 9. Evidence checklist
+
+Noreen should capture the following evidence from the actual Learner Lab environment:
+
+- [ ] Original EBS volume showing 5 GB, gp3, encrypted, and `us-east-1a`.
+- [ ] Original volume attached to the EC2 instance.
+- [ ] `/mnt/data` mounted successfully.
+- [ ] `/mnt/data/postgres` directory exists.
+- [ ] UUID-based `/etc/fstab` entry includes `nofail`.
+- [ ] Snapshot state is `completed` and encryption is enabled.
+- [ ] Restored volume created from the snapshot and encryption verified.
+- [ ] Restored volume attached to the same EC2 instance.
+- [ ] Restored filesystem mounted read-only at `/mnt/data-restore`, with contents inspected.
+- [ ] If restore is blocked, exact error and screenshot are recorded instead.
+
+## 10. Safety and cleanup
+
+- Never delete the original EBS volume as part of the restore demonstration.
+- Never format the restored volume.
+- Never mount the restored volume over `/mnt/data`.
+- Do not detach the original volume during verification.
+- Unmount `/mnt/data-restore` after inspection.
+- Do not delete the snapshot or restored volume until Noreen confirms that evidence collection is complete.
+- Any cleanup must be coordinated with the AWS operator.
