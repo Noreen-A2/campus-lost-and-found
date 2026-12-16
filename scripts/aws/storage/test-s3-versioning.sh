@@ -1,6 +1,4 @@
-
 #!/usr/bin/env bash
-
 set -euo pipefail
 
 # Test S3 bucket versioning by uploading the same key twice.
@@ -37,10 +35,8 @@ TEST_FILE="$TEMP_DIR/photo"
 
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
-# Create a temporary test file.
-echo "S3 versioning test - first upload" > "$TEST_FILE"
-
-echo "Uploading the first version..."
+echo "First upload to s3://$BUCKET/$TEST_KEY"
+echo "First version content" > "$TEST_FILE"
 
 FIRST_VERSION=$(aws s3api put-object \
     --region "$REGION" \
@@ -50,12 +46,8 @@ FIRST_VERSION=$(aws s3api put-object \
     --query VersionId \
     --output text)
 
-echo "First version ID: $FIRST_VERSION"
-
-# Change the file and upload it again using the same key.
-echo "S3 versioning test - second upload" > "$TEST_FILE"
-
-echo "Uploading the second version..."
+echo "Second upload to the same key..."
+echo "Second version content" > "$TEST_FILE"
 
 SECOND_VERSION=$(aws s3api put-object \
     --region "$REGION" \
@@ -65,23 +57,28 @@ SECOND_VERSION=$(aws s3api put-object \
     --query VersionId \
     --output text)
 
-echo "Second version ID: $SECOND_VERSION"
+if [[ "$FIRST_VERSION" == "None" || "$SECOND_VERSION" == "None" ||
+      "$FIRST_VERSION" == "$SECOND_VERSION" ]]; then
+    echo "FAIL: Two distinct version IDs were not created."
+    exit 1
+fi
 
-# List all versions of the test object.
-echo "Checking stored versions..."
+echo "Checking versions stored in S3..."
 
-aws s3api list-object-versions \
+VERSION_COUNT=$(aws s3api list-object-versions \
     --region "$REGION" \
     --bucket "$BUCKET" \
     --prefix "$TEST_KEY" \
-    --output table
+    --query "length(Versions[?Key=='$TEST_KEY'])" \
+    --output text)
 
-# Verify that two distinct versions were created.
-if [[ "$FIRST_VERSION" != "$SECOND_VERSION" ]] &&
-   [[ "$FIRST_VERSION" != "None" ]] &&
-   [[ "$SECOND_VERSION" != "None" ]]; then
-    echo "PASS: Two different versions were created successfully."
+echo "Versions found for test key: $VERSION_COUNT"
+
+if [[ "$VERSION_COUNT" -ge 2 ]]; then
+    echo "PASS: Two or more versions exist for the same key."
 else
-    echo "FAIL: S3 versioning did not create two distinct versions."
+    echo "FAIL: Expected at least two versions, found $VERSION_COUNT."
     exit 1
 fi
+
+echo "PASS: S3 versioning test completed successfully."
