@@ -59,7 +59,7 @@ VOLUME_ID="$(aws ec2 create-volume \
     {Key=Component,Value=storage},
     {Key=Author,Value=nourrashadd},
     {Key=Operator,Value=$OWNER},
-    {Key=ManagedBy,Value=create-ebs-volume.sh},
+    {Key=ManagedBy,Value=script:create-ebs-volume.sh},
     {Key=Teardown,Value=true}
   ]" \
   --query 'VolumeId' \
