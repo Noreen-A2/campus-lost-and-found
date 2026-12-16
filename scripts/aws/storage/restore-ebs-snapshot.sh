@@ -1,25 +1,17 @@
-
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Restore a new encrypted EBS volume from the saved project snapshot.
-# This script does NOT detach, delete, format, or mount the original volume.
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd -- "$SCRIPT_DIR/../../../" && pwd)"
+ENV_FILE="$REPO_ROOT/infra.env"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-CONFIG_FILE="$REPO_ROOT/infra.env"
-
-if [[ ! -f "$CONFIG_FILE" ]]; then
-    echo "ERROR: infra.env not found at $CONFIG_FILE" >&2
-    echo "Copy infra.env.example to infra.env and configure it first." >&2
+if [[ -f "$ENV_FILE" ]]; then
+    # shellcheck disable=SC1090
+    source "$ENV_FILE"
+else
+    echo "ERROR: infra.env not found at $ENV_FILE" >&2
     exit 1
 fi
-
-# Load local configuration.
-set -a
-# shellcheck disable=SC1090
-source "$CONFIG_FILE"
-set +a
 
 AWS_REGION="${AWS_REGION:-us-east-1}"
 AWS_AZ="${AWS_AZ:-us-east-1a}"
@@ -29,109 +21,114 @@ OWNER="${OWNER:-noreen}"
 INSTANCE_ID="${INSTANCE_ID:-}"
 DATA_SNAPSHOT_ID="${DATA_SNAPSHOT_ID:-}"
 
-RESTORE_DEVICE_NAME="/dev/sdg"
-TIMESTAMP="$(date -u +%Y%m%dT%H%M)"
-RESTORE_VOLUME_NAME="${PROJECT}-${ENV_NAME}-ebs-data-restore-${TIMESTAMP}"
 RESTORE_VOLUME_ID=""
 
 fail() {
     echo "ERROR: $*" >&2
-    exit 1
-}
 
-# Report the restored volume ID if a command fails after volume creation.
-on_error() {
-    local exit_status=$?
-
-    if [[ -n "$RESTORE_VOLUME_ID" ]]; then
+    if [[ "${RESTORE_VOLUME_ID:-}" =~ ^vol-[0-9a-f]+$ ]]; then
         echo >&2
-        echo "ERROR: Restore operation failed after volume creation." >&2
+        echo "Restore operation failed after volume creation." >&2
         echo "Restored volume ID: $RESTORE_VOLUME_ID" >&2
         echo "The volume was NOT automatically deleted." >&2
         echo "Inspect its state and attachment in the AWS Console before taking action." >&2
     fi
 
-    exit "$exit_status"
+    exit 1
+}
+
+on_error() {
+    local exit_code=$?
+    echo "ERROR: Restore script failed at line ${BASH_LINENO[0]} (exit code: $exit_code)." >&2
+
+    if [[ "${RESTORE_VOLUME_ID:-}" =~ ^vol-[0-9a-f]+$ ]]; then
+        echo "Restored volume ID: $RESTORE_VOLUME_ID" >&2
+        echo "The volume was NOT automatically deleted." >&2
+    fi
+
+    exit "$exit_code"
 }
 
 trap on_error ERR
 
-command -v aws >/dev/null 2>&1 || fail "AWS CLI is not installed."
-command -v jq >/dev/null 2>&1 || fail "jq is required. Install it before running this script."
+command -v aws >/dev/null 2>&1 || fail "AWS CLI is required."
+command -v jq >/dev/null 2>&1 || fail "jq is required."
 
-[[ -n "$INSTANCE_ID" ]] || fail "INSTANCE_ID is missing from infra.env."
-[[ -n "$DATA_SNAPSHOT_ID" ]] || fail "DATA_SNAPSHOT_ID is missing from infra.env."
+[[ "$INSTANCE_ID" =~ ^i-[0-9a-f]+$ ]] || fail "Set a valid INSTANCE_ID in infra.env."
+[[ "$DATA_SNAPSHOT_ID" =~ ^snap-[0-9a-f]+$ ]] || fail "Set a valid DATA_SNAPSHOT_ID in infra.env."
 
-[[ "$INSTANCE_ID" =~ ^i-[0-9a-f]+$ ]] || fail "Invalid EC2 instance ID: $INSTANCE_ID"
-[[ "$DATA_SNAPSHOT_ID" =~ ^snap-[0-9a-f]+$ ]] || fail "Invalid snapshot ID: $DATA_SNAPSHOT_ID"
-
-echo "Checking target EC2 instance..."
+echo "Checking EC2 instance availability zone..."
 
 INSTANCE_AZ="$(aws ec2 describe-instances \
-    --region "$AWS_REGION" \
     --instance-ids "$INSTANCE_ID" \
+    --region "$AWS_REGION" \
     --query 'Reservations[0].Instances[0].Placement.AvailabilityZone' \
     --output text)"
 
 [[ "$INSTANCE_AZ" == "$AWS_AZ" ]] || fail \
-    "Instance AZ ($INSTANCE_AZ) does not match configured AWS_AZ ($AWS_AZ)."
+    "Instance AZ ($INSTANCE_AZ) does not match configured AZ ($AWS_AZ)."
 
-echo "Checking whether $RESTORE_DEVICE_NAME is already in use..."
+echo "Checking whether /dev/sdg is available..."
 
-DEVICE_IN_USE="$(aws ec2 describe-instances \
+ATTACHMENTS="$(aws ec2 describe-volumes \
+    --filters "Name=attachment.instance-id,Values=$INSTANCE_ID" \
     --region "$AWS_REGION" \
-    --instance-ids "$INSTANCE_ID" \
-    --query "Reservations[0].Instances[0].BlockDeviceMappings[?DeviceName=='$RESTORE_DEVICE_NAME'].DeviceName | [0]" \
-    --output text)"
-
-[[ "$DEVICE_IN_USE" == "None" ]] || fail \
-    "Device name $RESTORE_DEVICE_NAME is already in use by this instance."
-
-echo "Checking source snapshot..."
-
-SNAPSHOT_INFO="$(aws ec2 describe-snapshots \
-    --region "$AWS_REGION" \
-    --snapshot-ids "$DATA_SNAPSHOT_ID" \
-    --query 'Snapshots[0].[State,Encrypted,VolumeSize,Tags[?Key==`Project`]|[0].Value,Tags[?Key==`Name`]|[0].Value]' \
     --output json)"
 
-SNAPSHOT_STATE="$(jq -r '.[0]' <<< "$SNAPSHOT_INFO")"
-SNAPSHOT_ENCRYPTED="$(jq -r '.[1]' <<< "$SNAPSHOT_INFO")"
-SNAPSHOT_SIZE="$(jq -r '.[2]' <<< "$SNAPSHOT_INFO")"
-SNAPSHOT_PROJECT="$(jq -r '.[3]' <<< "$SNAPSHOT_INFO")"
-SNAPSHOT_NAME="$(jq -r '.[4]' <<< "$SNAPSHOT_INFO")"
+if echo "$ATTACHMENTS" | jq -e \
+    '.Volumes[].Attachments[]? | select(.Device == "/dev/sdg")' >/dev/null; then
+    fail "/dev/sdg is already in use by another volume."
+fi
+
+echo "Checking snapshot..."
+
+SNAPSHOT_INFO="$(aws ec2 describe-snapshots \
+    --snapshot-ids "$DATA_SNAPSHOT_ID" \
+    --region "$AWS_REGION" \
+    --output json)"
+
+SNAPSHOT_STATE="$(echo "$SNAPSHOT_INFO" | jq -r '.Snapshots[0].State')"
+SNAPSHOT_ENCRYPTED="$(echo "$SNAPSHOT_INFO" | jq -r '.Snapshots[0].Encrypted')"
+SNAPSHOT_SIZE="$(echo "$SNAPSHOT_INFO" | jq -r '.Snapshots[0].VolumeSize')"
+SNAPSHOT_PROJECT="$(echo "$SNAPSHOT_INFO" | jq -r \
+    '.Snapshots[0].Tags[]? | select(.Key == "Project") | .Value')"
+SNAPSHOT_NAME="$(echo "$SNAPSHOT_INFO" | jq -r \
+    '.Snapshots[0].Tags[]? | select(.Key == "Name") | .Value')"
 
 [[ "$SNAPSHOT_STATE" == "completed" ]] || fail \
-    "Snapshot is not completed. Current state: $SNAPSHOT_STATE"
+    "Snapshot is not completed (state: $SNAPSHOT_STATE)."
 
 [[ "$SNAPSHOT_ENCRYPTED" == "true" ]] || fail \
-    "Source snapshot is not encrypted. Refusing to restore it."
+    "Snapshot is not encrypted."
 
 [[ "$SNAPSHOT_PROJECT" == "campus-lost-and-found" ]] || fail \
     "Snapshot Project tag does not match this project."
 
-[[ "$SNAPSHOT_NAME" == "${PROJECT}-${ENV_NAME}-snap-data-"* ]] || fail \
+[[ "$SNAPSHOT_NAME" == "clf-lab-snap-data-"* ]] || fail \
     "Snapshot Name tag does not match the expected naming convention."
 
 [[ "$SNAPSHOT_SIZE" =~ ^[0-9]+$ ]] || fail \
     "Could not determine snapshot volume size."
 
-echo "Snapshot verified:"
-echo "  Snapshot: $DATA_SNAPSHOT_ID"
-echo "  Size:     ${SNAPSHOT_SIZE} GiB"
-echo "  Encrypted: $SNAPSHOT_ENCRYPTED"
-echo "  AZ:       $AWS_AZ"
-
-echo
-echo "Creating a separate restored EBS volume..."
+echo "Creating a new encrypted volume from snapshot..."
 
 RESTORE_VOLUME_ID="$(aws ec2 create-volume \
-    --region "$AWS_REGION" \
-    --availability-zone "$AWS_AZ" \
     --snapshot-id "$DATA_SNAPSHOT_ID" \
+    --availability-zone "$AWS_AZ" \
     --volume-type gp3 \
     --encrypted \
-    --tag-specifications "ResourceType=volume,Tags=[{Key=Name,Value=$RESTORE_VOLUME_NAME},{Key=Project,Value=campus-lost-and-found},{Key=Course,Value=CSE363},{Key=Environment,Value=$ENV_NAME},{Key=Component,Value=storage},{Key=Author,Value=nourrashadd},{Key=Operator,Value=$OWNER},{Key=ManagedBy,Value=script:restore-ebs-snapshot.sh},{Key=Teardown,Value=true}]" \
+    --tag-specifications "ResourceType=volume,Tags=[
+        {Key=Name,Value=clf-${ENV_NAME}-ebs-restored},
+        {Key=Project,Value=campus-lost-and-found},
+        {Key=Course,Value=CSE363},
+        {Key=Environment,Value=${ENV_NAME}},
+        {Key=Component,Value=storage},
+        {Key=Author,Value=nourrashadd},
+        {Key=Operator,Value=${OWNER}},
+        {Key=ManagedBy,Value=script:restore-ebs-snapshot.sh},
+        {Key=Teardown,Value=true}
+    ]" \
+    --region "$AWS_REGION" \
     --query 'VolumeId' \
     --output text)"
 
@@ -139,65 +136,63 @@ RESTORE_VOLUME_ID="$(aws ec2 create-volume \
     "AWS did not return a valid restored volume ID."
 
 echo "Created restored volume: $RESTORE_VOLUME_ID"
-echo "Waiting for volume to become available..."
+
+echo "Waiting for restored volume to become available..."
 
 aws ec2 wait volume-available \
-    --region "$AWS_REGION" \
-    --volume-ids "$RESTORE_VOLUME_ID"
+    --volume-ids "$RESTORE_VOLUME_ID" \
+    --region "$AWS_REGION"
 
-echo "Attaching restored volume as $RESTORE_DEVICE_NAME..."
+echo "Attaching restored volume..."
 
 aws ec2 attach-volume \
-    --region "$AWS_REGION" \
     --volume-id "$RESTORE_VOLUME_ID" \
     --instance-id "$INSTANCE_ID" \
-    --device "$RESTORE_DEVICE_NAME" \
-    >/dev/null
+    --device /dev/sdg \
+    --region "$AWS_REGION" >/dev/null
+
+echo "Waiting for volume attachment..."
 
 aws ec2 wait volume-in-use \
-    --region "$AWS_REGION" \
-    --volume-ids "$RESTORE_VOLUME_ID"
+    --volume-ids "$RESTORE_VOLUME_ID" \
+    --region "$AWS_REGION"
 
 echo "Verifying restored volume..."
 
-RESTORE_INFO="$(aws ec2 describe-volumes \
-    --region "$AWS_REGION" \
+RESTORED_INFO="$(aws ec2 describe-volumes \
     --volume-ids "$RESTORE_VOLUME_ID" \
-    --query 'Volumes[0].[State,Encrypted,AvailabilityZone,Attachments[0].InstanceId]' \
+    --region "$AWS_REGION" \
     --output json)"
 
-RESTORE_STATE="$(jq -r '.[0]' <<< "$RESTORE_INFO")"
-RESTORE_ENCRYPTED="$(jq -r '.[1]' <<< "$RESTORE_INFO")"
-RESTORE_AZ="$(jq -r '.[2]' <<< "$RESTORE_INFO")"
-ATTACHED_INSTANCE="$(jq -r '.[3]' <<< "$RESTORE_INFO")"
+RESTORED_STATE="$(echo "$RESTORED_INFO" | jq -r '.Volumes[0].State')"
+RESTORED_ENCRYPTED="$(echo "$RESTORED_INFO" | jq -r '.Volumes[0].Encrypted')"
+RESTORED_AZ="$(echo "$RESTORED_INFO" | jq -r '.Volumes[0].AvailabilityZone')"
+RESTORED_INSTANCE="$(echo "$RESTORED_INFO" | jq -r \
+    '.Volumes[0].Attachments[0].InstanceId')"
 
-[[ "$RESTORE_STATE" == "in-use" ]] || fail \
-    "Restored volume is not attached. State: $RESTORE_STATE"
+[[ "$RESTORED_STATE" == "in-use" ]] || fail \
+    "Restored volume is not in-use (state: $RESTORED_STATE)."
 
-[[ "$RESTORE_ENCRYPTED" == "true" ]] || fail \
-    "Restored volume encryption verification failed."
+[[ "$RESTORED_ENCRYPTED" == "true" ]] || fail \
+    "Restored volume is not encrypted."
 
-[[ "$RESTORE_AZ" == "$AWS_AZ" ]] || fail \
-    "Restored volume is in the wrong Availability Zone."
+[[ "$RESTORED_AZ" == "$AWS_AZ" ]] || fail \
+    "Restored volume AZ does not match configured AZ."
 
-[[ "$ATTACHED_INSTANCE" == "$INSTANCE_ID" ]] || fail \
+[[ "$RESTORED_INSTANCE" == "$INSTANCE_ID" ]] || fail \
     "Restored volume is not attached to the expected instance."
 
-# All restore and verification steps completed successfully.
-trap - ERR
-
 echo
-echo "Restore volume created and attached successfully."
-echo "  Snapshot:        $DATA_SNAPSHOT_ID"
-echo "  Restored volume: $RESTORE_VOLUME_ID"
-echo "  Device name:     $RESTORE_DEVICE_NAME"
-echo "  Encrypted:       $RESTORE_ENCRYPTED"
+echo "=========================================="
+echo "Snapshot restore completed successfully."
+echo "=========================================="
+echo "Snapshot ID:       $DATA_SNAPSHOT_ID"
+echo "Restored Volume:   $RESTORE_VOLUME_ID"
+echo "Instance ID:       $INSTANCE_ID"
+echo "Availability Zone: $RESTORED_AZ"
+echo "Device:            /dev/sdg"
+echo "Encrypted:         $RESTORED_ENCRYPTED"
 echo
-echo "IMPORTANT:"
-echo "  The original volume was not modified."
-echo "  This script did not format or mount the restored volume."
-echo "  Do NOT run mount-ebs-volume.sh on this restored volume."
-echo "  Verify it separately at /mnt/data-restore without formatting it."
-echo
-echo "Add this ID to your local infra.env (do not commit infra.env):"
-echo "RESTORED_VOLUME_ID=$RESTORE_VOLUME_ID"
+echo "The original volume was NOT modified."
+echo "The restored volume has NOT been formatted."
+echo "Use mount-restored-ebs-volume.sh to inspect it read-only."
