@@ -67,3 +67,31 @@ Actual results and redacted evidence will be added after execution.
 
 **Verification owner:** Noreen (AWS Operator)  
 **Documentation owner:** Nour (Identity & Storage)
+
+## 8. Application calls mapped to IAM actions
+
+The FastAPI app (`app/storage.py`, `S3Storage`, on `feat/application`) and the ops scripts need these S3 actions. This is why `least-privilege-policy.json` grants what it grants, and nothing more.
+
+| Caller | Code or script | S3 API call | IAM action | Resource |
+|---|---|---|---|---|
+| App: submit / replace photo | `S3Storage.upload_photo` | `PutObject` on `reports/{id}/photo` | `s3:PutObject` | `.../reports/*` |
+| App: show photo (proxied) | `S3Storage.get_photo` | `GetObject` | `s3:GetObject` | `.../reports/*` |
+| App: presigned URL helper | `S3Storage.generate_temp_url` | presigned `GetObject` (signed locally, no API call) | `s3:GetObject` when used | `.../reports/*` |
+| Ops: database dump | `db-backup-to-s3.sh` (Maryam) | `PutObject` on `backups/db-<ts>.sql` | `s3:PutObject` | `.../backups/*` |
+| Ops: database restore | `db-restore-from-s3.sh` (Maryam) | `ListBucket` (prefix `backups/`), `GetObject` | `s3:ListBucket`, `s3:GetObject` | bucket, `.../backups/*` |
+
+Open question for Nour: `least-privilege-policy.json` also grants `s3:DeleteObject`, but no current app code or ops script deletes objects. Keep it only if a delete feature is planned; otherwise removing it makes the policy tighter.
+
+Not granted to the app on purpose: bucket configuration (`s3:PutBucket*`), version deletion (`s3:DeleteObjectVersion`) and any IAM, EC2 or EBS action. Those belong to the operator (Noreen) and the teardown script, not the running application.
+
+## 9. How each row is verified
+
+| Check | Script (run by Noreen) | Where it runs | Expected result |
+|---|---|---|---|
+| Instance profile attached | `scripts/aws/storage/check-instance-profile.sh` | Operator machine | `PASS: The expected IAM Instance Profile is attached.` |
+| App reaches S3 with zero static keys | `scripts/aws/storage/test-labrole-s3-access.sh <bucket> --container` | On the EC2 instance | No static keys, IMDSv1 → 401, caller is `assumed-role/LabRole/...`, put/get OK, container check OK |
+| `iam:CreateUser` denied | `scripts/aws/storage/test-denied-iam.sh` | Operator machine | `PASS: iam:CreateUser was denied as expected.` + redacted `AccessDenied` |
+| EBS create, attach, snapshot | `create-ebs-volume.sh`, `create-ebs-snapshot.sh`, `restore-ebs-snapshot.sh` | Operator machine | Volume and snapshot `Encrypted: true`; restore result or exact block error recorded |
+| S3 bucket actions | `create-s3-bucket.sh`, `test-s3-versioning.sh`, `test-presigned-url.sh`, `test-s3-security.sh` | Operator machine | All `PASS` lines |
+
+When a row is verified, replace `To be verified` in sections 2–5 with `Allowed` or `Denied` and link the redacted log in `docs/evidence/aws/` (for example `docs/evidence/aws/7-denied-iam-20261220.txt`).
