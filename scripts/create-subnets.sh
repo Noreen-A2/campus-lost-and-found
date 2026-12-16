@@ -27,8 +27,10 @@ ensure_subnet() {
     echo "Error: existing subnet $id does not match VPC/AZ/CIDR requested ($VPC_ID/$az/$cidr)." >&2; exit 1; }
   printf '%s' "$id"
 }
-PUBLIC_SUBNET_ID=$(ensure_subnet "10.20.1.0/24" "clf-${ENV_NAME}-subnet-public-use1a" "$PUBLIC_AZ")
-PRIVATE_SUBNET_ID=$(ensure_subnet "10.20.2.0/24" "clf-${ENV_NAME}-subnet-private-use1a" "$PRIVATE_AZ")
+PUBLIC_AZ_SUFFIX="use${PUBLIC_AZ##*-}"
+PRIVATE_AZ_SUFFIX="use${PRIVATE_AZ##*-}"
+PUBLIC_SUBNET_ID=$(ensure_subnet "10.20.1.0/24" "clf-${ENV_NAME}-subnet-public-${PUBLIC_AZ_SUFFIX}" "$PUBLIC_AZ")
+PRIVATE_SUBNET_ID=$(ensure_subnet "10.20.2.0/24" "clf-${ENV_NAME}-subnet-private-${PRIVATE_AZ_SUFFIX}" "$PRIVATE_AZ")
 aws ec2 modify-subnet-attribute --region "$AWS_REGION" --subnet-id "$PUBLIC_SUBNET_ID" --map-public-ip-on-launch
 aws ec2 modify-subnet-attribute --region "$AWS_REGION" --subnet-id "$PRIVATE_SUBNET_ID" --no-map-public-ip-on-launch
 echo "PUBLIC_SUBNET_ID=$PUBLIC_SUBNET_ID"

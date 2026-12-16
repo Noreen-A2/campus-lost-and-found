@@ -35,7 +35,9 @@ AMI_NAME=$(aws ec2 describe-images --region "$AWS_REGION" --image-ids "$AMI_ID_E
 ROOT_VOLUME_ID=$(aws ec2 describe-instances --region "$AWS_REGION" --instance-ids "$INSTANCE_ID" --query "Reservations[0].Instances[0].BlockDeviceMappings[?DeviceName=='/dev/sda1' || DeviceName=='/dev/xvda'].Ebs.VolumeId | [0]" --output text)
 VOLUME_DETAILS=$(aws ec2 describe-volumes --region "$AWS_REGION" --volume-ids "$ROOT_VOLUME_ID" --query 'Volumes[0].[Size,VolumeType,Encrypted]' --output text)
 [[ "$VOLUME_DETAILS" == $'16\tgp3\tTrue' ]] || { echo "Error: root volume must be encrypted 16 GB gp3; found: $VOLUME_DETAILS" >&2; exit 1; }
-read -r INSTANCE_ID_OUT AZ_OUT PUBLIC_IP_OUT <<< "$(aws ec2 describe-instances --region "$AWS_REGION" --instance-ids "$INSTANCE_ID" --query 'Reservations[0].Instances[0].[InstanceId,Placement.AvailabilityZone,PublicIpAddress]' --output text)"
+INSTANCE_ID_OUT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["InstanceId"])' "$INSTANCE_JSON")
+AZ_OUT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["Placement"]["AvailabilityZone"])' "$INSTANCE_JSON")
+PUBLIC_IP_OUT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("PublicIpAddress") or "None")' "$INSTANCE_JSON")
 echo "INSTANCE_ID=$INSTANCE_ID_OUT"
 echo "AVAILABILITY_ZONE=$AZ_OUT"
 echo "PUBLIC_IP=$PUBLIC_IP_OUT"

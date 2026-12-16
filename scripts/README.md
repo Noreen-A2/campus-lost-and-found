@@ -31,6 +31,7 @@ export AWS_REGION=us-east-1
 export ENV_NAME=shared
 export PUBLIC_AZ=us-east-1a
 export PRIVATE_AZ=us-east-1a
+export AVAILABILITY_ZONE=us-east-1a
 
 # 1. Create/reuse VPC; copy the printed VPC_ID into the variable.
 ./scripts/create-vpc.sh
@@ -58,7 +59,6 @@ export SG_ID=<SG_ID_from_output>
 # 6. Launch or validate EC2.
 export SUBNET_ID="$PUBLIC_SUBNET_ID"
 export KEY_NAME=<existing_key_pair_name>
-export AVAILABILITY_ZONE=us-east-1a
 ./scripts/create-ec2.sh
 export INSTANCE_ID=<INSTANCE_ID_from_output>
 
@@ -80,7 +80,7 @@ Replace each placeholder with the exact value printed by the preceding script; a
 
 ## Verification notes
 
-`test-network.sh` performs read-only AWS API configuration checks. It does not prove that HTTP or SSH is reachable from an external client. Perform approved client-side `curl http://<PUBLIC_IP>/` and SSH checks separately, using the administrator IP and the team's approved access procedure. Do not expose PostgreSQL or application port 8000 publicly.
+`test-network.sh` uses `AVAILABILITY_ZONE` (default `us-east-1a`) for its EC2 AZ check and performs read-only AWS API configuration checks. It does not prove that HTTP or SSH is reachable from an external client. Perform approved client-side `curl http://<PUBLIC_IP>/` and SSH checks separately, using the administrator IP and the team's approved access procedure. Do not expose PostgreSQL or application port 8000 publicly.
 
 The scripts are designed to avoid duplicate creation and to stop on conflicting existing resources rather than silently replacing another team's configuration. Re-running `create-security-groups.sh` reconciles ingress on the dedicated `clf-${ENV_NAME}-sg-web` group by removing its existing inbound rules and restoring only the approved HTTP/SSH rules; do not use that SG for unrelated workloads.
 

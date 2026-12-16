@@ -8,6 +8,7 @@ set -euo pipefail
 : "${INSTANCE_ID:?Set INSTANCE_ID}"
 : "${TEAM_CIDR:?Set TEAM_CIDR to the approved admin IPv4 /32}"
 AWS_REGION="${AWS_REGION:-us-east-1}"
+AVAILABILITY_ZONE="${AVAILABILITY_ZONE:-us-east-1a}"
 FAIL=0
 pass(){ echo "PASS: $1"; }
 fail(){ echo "FAIL: $1" >&2; FAIL=1; }
@@ -24,9 +25,13 @@ IGW_VPC=$(aws ec2 describe-internet-gateways --region "$AWS_REGION" --internet-g
 PUB_RTB=$(aws ec2 describe-route-tables --region "$AWS_REGION" --filters "Name=association.subnet-id,Values=$PUBLIC_SUBNET_ID" --query 'RouteTables[0].RouteTableId' --output text)
 PRIV_RTB=$(aws ec2 describe-route-tables --region "$AWS_REGION" --filters "Name=association.subnet-id,Values=$PRIVATE_SUBNET_ID" --query 'RouteTables[0].RouteTableId' --output text)
 PUB_DEFAULT=$(aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$PUB_RTB" --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'].GatewayId | [0]" --output text)
-PRIV_DEFAULT=$(aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$PRIV_RTB" --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'].GatewayId | [0]" --output text)
+PRIV_DEFAULT_ROUTES=$(aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$PRIV_RTB" --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0']" --output json)
 [[ "$PUB_DEFAULT" == "$IGW_ID" ]] && pass "Public subnet default route targets IGW" || fail "Public default route target is $PUB_DEFAULT"
-[[ "$PRIV_DEFAULT" == "None" || -z "$PRIV_DEFAULT" ]] && pass "Private subnet has no default internet route/NAT" || fail "Private default route unexpectedly targets $PRIV_DEFAULT"
+if python3 -c 'import json,sys; routes=json.loads(sys.argv[1]); sys.exit(0 if len(routes)==0 else 1)' "$PRIV_DEFAULT_ROUTES"; then
+  pass "Private subnet has no default route (IGW/NAT/other target)"
+else
+  fail "Private subnet has an unexpected default route: $PRIV_DEFAULT_ROUTES"
+fi
 
 RULES=$(aws ec2 describe-security-groups --region "$AWS_REGION" --group-ids "$SG_ID" --query 'SecurityGroups[0].IpPermissions' --output json)
 if python3 -c 'import json,sys; rules=json.loads(sys.argv[1]); admin=sys.argv[2]; ranges=lambda r:[x.get("CidrIp") for x in r.get("IpRanges",[])]+[x.get("CidrIpv6") for x in r.get("Ipv6Ranges",[])]; http=any(r.get("IpProtocol")=="tcp" and r.get("FromPort")==80 and r.get("ToPort")==80 and "0.0.0.0/0" in ranges(r) for r in rules); ssh=[r for r in rules if r.get("IpProtocol")=="tcp" and r.get("FromPort")==22 and r.get("ToPort")==22]; ssh_ok=len(ssh)==1 and ranges(ssh[0])==[admin]; unsafe=[r for r in rules if r.get("IpProtocol")=="-1" or (r.get("IpProtocol")=="tcp" and (r.get("FromPort") is None or (r.get("FromPort")<=5432<=r.get("ToPort") or r.get("FromPort")<=8000<=r.get("ToPort"))))]; blocked=not any(r.get("IpProtocol")=="-1" and any(c in ("0.0.0.0/0","::/0") for c in ranges(r)) or r in unsafe and any(c in ("0.0.0.0/0","::/0") for c in ranges(r)) for r in rules); sys.exit(0 if http and ssh_ok and blocked else 1)' "$RULES" "$TEAM_CIDR"; then
@@ -36,7 +41,7 @@ else
 fi
 
 INSTANCE=$(aws ec2 describe-instances --region "$AWS_REGION" --instance-ids "$INSTANCE_ID" --query 'Reservations[0].Instances[0]' --output json)
-if python3 -c 'import json,sys; x=json.loads(sys.argv[1]); assert x.get("InstanceType")=="t3.micro"; assert x.get("Placement",{}).get("AvailabilityZone")=="us-east-1a"; assert x.get("MetadataOptions",{}).get("HttpTokens")=="required"; assert x.get("MetadataOptions",{}).get("HttpPutResponseHopLimit")==2; assert x.get("IamInstanceProfile",{}).get("Arn","").endswith("/LabInstanceProfile"); assert x.get("PublicIpAddress")' "$INSTANCE"; then
+if python3 -c 'import json,sys; x=json.loads(sys.argv[1]); expected_az=sys.argv[2]; assert x.get("InstanceType")=="t3.micro"; assert x.get("Placement",{}).get("AvailabilityZone")==expected_az; assert x.get("MetadataOptions",{}).get("HttpTokens")=="required"; assert x.get("MetadataOptions",{}).get("HttpPutResponseHopLimit")==2; assert x.get("IamInstanceProfile",{}).get("Arn","").endswith("/LabInstanceProfile"); assert x.get("PublicIpAddress")' "$INSTANCE" "$AVAILABILITY_ZONE"; then
   pass "EC2 type, AZ, public IPv4, instance profile and IMDSv2 settings"
 else
   fail "EC2 configuration mismatch"
