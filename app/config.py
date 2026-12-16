@@ -1,0 +1,36 @@
+from functools import lru_cache
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    database_url: str = "postgresql+psycopg://lostfound_app:change-me@localhost:5432/lostfound"
+    storage_backend: str = "local"
+    local_storage_dir: str = "/tmp/uploads"
+    max_upload_mb: int = 5
+    coordinator_code: str = ""
+
+    aws_region: str = "us-east-1"
+    s3_bucket_name: str = ""
+
+    azure_storage_connection_string: str = ""
+    azure_storage_container: str = "lostfound-photos"
+
+    mcp_enabled: bool = False
+    mcp_server_url: str = "http://mcp:8001/mcp"
+    app_internal_url: str = "http://app:8000"
+    api_tokens_json: str = "{}"
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
