@@ -1,6 +1,5 @@
 
 #!/usr/bin/env bash
-
 set -euo pipefail
 
 # Create and securely configure the project S3 bucket.
@@ -30,6 +29,7 @@ ENVIRONMENT="${ENV_NAME:-lab}"
 
 # Get the current AWS account ID.
 ACCOUNT_ID=$(aws sts get-caller-identity \
+    --region "$REGION" \
     --query Account \
     --output text)
 
@@ -52,15 +52,24 @@ echo "AWS Account: $ACCOUNT_ID"
 echo "Region: $REGION"
 echo "Bucket: $BUCKET"
 
-# Create the bucket if it does not already exist and is accessible.
-if aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
+# Create the bucket if it does not already exist.
+if aws s3api head-bucket \
+    --bucket "$BUCKET" \
+    --region "$REGION" 2>/dev/null; then
     echo "Bucket already exists and is accessible."
 else
     echo "Creating S3 bucket..."
 
-    aws s3api create-bucket \
-        --bucket "$BUCKET" \
-        --region "$REGION"
+    if [[ "$REGION" == "us-east-1" ]]; then
+        aws s3api create-bucket \
+            --bucket "$BUCKET" \
+            --region "$REGION"
+    else
+        aws s3api create-bucket \
+            --bucket "$BUCKET" \
+            --region "$REGION" \
+            --create-bucket-configuration "LocationConstraint=$REGION"
+    fi
 fi
 
 # Block all public access.
@@ -68,6 +77,7 @@ echo "Enabling S3 Block Public Access..."
 
 aws s3api put-public-access-block \
     --bucket "$BUCKET" \
+    --region "$REGION" \
     --public-access-block-configuration \
     BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 
@@ -76,6 +86,7 @@ echo "Enabling bucket versioning..."
 
 aws s3api put-bucket-versioning \
     --bucket "$BUCKET" \
+    --region "$REGION" \
     --versioning-configuration Status=Enabled
 
 # Enable server-side encryption using SSE-S3.
@@ -83,6 +94,7 @@ echo "Enabling SSE-S3 encryption..."
 
 aws s3api put-bucket-encryption \
     --bucket "$BUCKET" \
+    --region "$REGION" \
     --server-side-encryption-configuration \
     '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
 
@@ -117,6 +129,7 @@ EOF
 
 aws s3api put-bucket-policy \
     --bucket "$BUCKET" \
+    --region "$REGION" \
     --policy "file://$POLICY_FILE"
 
 # Expire noncurrent object versions after 30 days.
@@ -124,6 +137,7 @@ echo "Configuring lifecycle rule..."
 
 aws s3api put-bucket-lifecycle-configuration \
     --bucket "$BUCKET" \
+    --region "$REGION" \
     --lifecycle-configuration \
     '{"Rules":[{"ID":"ExpireNoncurrentVersionsAfter30Days","Status":"Enabled","Filter":{"Prefix":""},"NoncurrentVersionExpiration":{"NoncurrentDays":30}}]}'
 
