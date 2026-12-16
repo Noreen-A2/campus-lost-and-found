@@ -98,8 +98,7 @@ class S3Storage(StorageBackend):
         )
 
 
-def get_storage(settings: Settings | None = None) -> StorageBackend:
-    cfg = settings or get_settings()
+def build_storage(cfg: Settings) -> StorageBackend:
     backend = cfg.storage_backend.strip().lower()
     if backend == "local":
         return LocalStorage(cfg.local_storage_dir)
@@ -108,3 +107,7 @@ def get_storage(settings: Settings | None = None) -> StorageBackend:
     if backend == "azure_blob":
         raise NotImplementedError("AzureBlobStorage is implemented in issue #28")
     raise ValueError(f"Unsupported STORAGE_BACKEND: {cfg.storage_backend}")
+
+
+def get_storage() -> StorageBackend:
+    return build_storage(get_settings())
