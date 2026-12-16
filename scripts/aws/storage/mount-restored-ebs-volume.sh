@@ -4,10 +4,9 @@ set -Eeuo pipefail
 
 # Safely mount a restored EBS volume read-only for verification.
 # This script never formats, modifies, or overwrites the restored filesystem.
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-CONFIG_FILE="$REPO_ROOT/infra.env"
+#
+# Run on the EC2 Ubuntu instance as root:
+# sudo bash mount-restored-ebs-volume.sh vol-xxxxxxxxxxxxxxxxx
 
 fail() {
     echo "ERROR: $*" >&2
@@ -16,18 +15,11 @@ fail() {
 
 [[ $EUID -eq 0 ]] || fail "Run this script with sudo."
 
-[[ -f "$CONFIG_FILE" ]] || fail "infra.env not found at $CONFIG_FILE"
+[[ $# -eq 1 ]] || fail \
+    "Usage: sudo bash $0 vol-xxxxxxxxxxxxxxxxx"
 
-set -a
-# shellcheck disable=SC1090
-source "$CONFIG_FILE"
-set +a
-
-RESTORED_VOLUME_ID="${RESTORED_VOLUME_ID:-}"
+RESTORED_VOLUME_ID="$1"
 MOUNT_POINT="/mnt/data-restore"
-
-[[ -n "$RESTORED_VOLUME_ID" ]] || fail \
-    "RESTORED_VOLUME_ID is missing from infra.env."
 
 [[ "$RESTORED_VOLUME_ID" =~ ^vol-[0-9a-f]+$ ]] || fail \
     "Invalid restored volume ID: $RESTORED_VOLUME_ID"
@@ -69,19 +61,26 @@ CHILD_DEVICES="$(lsblk --noheadings --raw --output NAME "$DEVICE" | tail -n +2)"
     "The restored device has child devices/partitions. Manual inspection is required."
 
 # Confirm that the filesystem is ext4. Never create or repair a filesystem.
-FILESYSTEM_TYPE="$(blkid -o value -s TYPE "$DEVICE" || true)"
+FILESYSTEM_TYPE="$(blkid -p -o value -s TYPE "$DEVICE" 2>/dev/null || true)"
 
 [[ "$FILESYSTEM_TYPE" == "ext4" ]] || fail \
     "Expected ext4 filesystem, found '${FILESYSTEM_TYPE:-none}'. Refusing to mount."
 
-# Refuse if the device or one of its child devices is being used as swap.
+# Refuse if the device or any child device is being used as swap.
+DEVICE_TREE="$(lsblk --noheadings --raw --paths --output NAME "$DEVICE")"
+
 while read -r SWAP_DEVICE; do
     [[ -n "$SWAP_DEVICE" ]] || continue
 
-    SWAP_DEVICE="$(readlink -f "$SWAP_DEVICE")"
+    SWAP_REAL="$(readlink -f "$SWAP_DEVICE")"
 
-    [[ "$SWAP_DEVICE" != "$DEVICE" ]] || fail \
-        "Restored volume is currently used as swap. Refusing to continue."
+    while read -r DEVICE_PATH; do
+        [[ -n "$DEVICE_PATH" ]] || continue
+
+        if [[ "$(readlink -f "$DEVICE_PATH")" == "$SWAP_REAL" ]]; then
+            fail "Restored volume or one of its child devices is currently used as swap."
+        fi
+    done <<< "$DEVICE_TREE"
 done < <(swapon --noheadings --raw --show=NAME)
 
 # Refuse if the device is already mounted anywhere.
@@ -118,6 +117,7 @@ fi
 
 echo
 echo "Restored volume mounted successfully in read-only mode."
+echo "  Volume ID:   $RESTORED_VOLUME_ID"
 echo "  Device:      $DEVICE"
 echo "  Mount point: $MOUNT_POINT"
 echo "  Filesystem:  $FILESYSTEM_TYPE"
