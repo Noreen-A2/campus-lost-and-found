@@ -58,6 +58,17 @@ INSTANCE_AZ="$(aws ec2 describe-instances \
 [[ "$INSTANCE_AZ" == "$AWS_AZ" ]] || fail \
     "Instance AZ ($INSTANCE_AZ) does not match configured AWS_AZ ($AWS_AZ)."
 
+echo "Checking whether $RESTORE_DEVICE_NAME is already in use..."
+
+DEVICE_IN_USE="$(aws ec2 describe-instances \
+    --region "$AWS_REGION" \
+    --instance-ids "$INSTANCE_ID" \
+    --query "Reservations[0].Instances[0].BlockDeviceMappings[?DeviceName=='$RESTORE_DEVICE_NAME'].DeviceName | [0]" \
+    --output text)"
+
+[[ "$DEVICE_IN_USE" == "None" ]] || fail \
+    "Device name $RESTORE_DEVICE_NAME is already in use by this instance."
+
 echo "Checking source snapshot..."
 
 SNAPSHOT_INFO="$(aws ec2 describe-snapshots \
@@ -156,10 +167,10 @@ ATTACHED_INSTANCE="$(jq -r '.[3]' <<< "$RESTORE_INFO")"
 
 echo
 echo "Restore volume created and attached successfully."
-echo "  Snapshot:       $DATA_SNAPSHOT_ID"
+echo "  Snapshot:        $DATA_SNAPSHOT_ID"
 echo "  Restored volume: $RESTORE_VOLUME_ID"
-echo "  Device name:    $RESTORE_DEVICE_NAME"
-echo "  Encrypted:      $RESTORE_ENCRYPTED"
+echo "  Device name:     $RESTORE_DEVICE_NAME"
+echo "  Encrypted:       $RESTORE_ENCRYPTED"
 echo
 echo "IMPORTANT:"
 echo "  The original volume was not modified."
