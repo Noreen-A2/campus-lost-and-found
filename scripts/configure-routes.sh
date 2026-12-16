@@ -8,7 +8,7 @@ set -euo pipefail
 AWS_REGION="${AWS_REGION:-us-east-1}"
 
 ensure_route_table() {
-  local name="$1" subnet="$2" public="$3" id assoc
+  local name="$1" subnet="$2" is_public="$3" id existing_assoc assoc_state route_target
   id=$(aws ec2 describe-route-tables --region "$AWS_REGION" \
     --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Name,Values=$name" \
     --query 'RouteTables[0].RouteTableId' --output text)
@@ -17,20 +17,25 @@ ensure_route_table() {
       --tag-specifications "ResourceType=route-table,Tags=[{Key=Name,Value=$name},{Key=Project,Value=campus-lost-and-found},{Key=Course,Value=CSE363},{Key=Environment,Value=$ENV_NAME},{Key=Component,Value=network},{Key=Owner,Value=jana},{Key=ManagedBy,Value=configure-routes.sh},{Key=Teardown,Value=true}]" \
       --query 'RouteTable.RouteTableId' --output text)
   fi
-  if [[ "$public" == "yes" ]]; then
-    local route
-    route=$(aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$id" \
-      --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'].GatewayId | [0]" --output text)
-    if [[ "$route" == "None" || -z "$route" ]]; then
-      aws ec2 create-route --region "$AWS_REGION" --route-table-id "$id" --destination-cidr-block 0.0.0.0/0 --gateway-id "$IGW_ID"
-    elif [[ "$route" != "$IGW_ID" ]]; then
-      echo "Error: public default route points to unexpected target $route" >&2; exit 1
-    fi
-  fi
-  assoc=$(aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$id" \
-    --query "RouteTables[0].Associations[?SubnetId=='$subnet'].RouteTableAssociationId | [0]" --output text)
-  if [[ "$assoc" == "None" || -z "$assoc" ]]; then
+  existing_assoc=$(aws ec2 describe-route-tables --region "$AWS_REGION" --filters "Name=association.subnet-id,Values=$subnet" \
+    --query 'RouteTables[0].RouteTableId' --output text)
+  if [[ "$existing_assoc" != "None" && -n "$existing_assoc" ]]; then
+    [[ "$existing_assoc" == "$id" ]] || { echo "Error: subnet $subnet is already associated with route table $existing_assoc; refusing to replace it automatically." >&2; exit 1; }
+  else
     aws ec2 associate-route-table --region "$AWS_REGION" --route-table-id "$id" --subnet-id "$subnet" >/dev/null
+  fi
+  if [[ "$is_public" == "yes" ]]; then
+    route_target=$(aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$id" \
+      --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'].GatewayId | [0]" --output text)
+    if [[ "$route_target" == "None" || -z "$route_target" ]]; then
+      aws ec2 create-route --region "$AWS_REGION" --route-table-id "$id" --destination-cidr-block 0.0.0.0/0 --gateway-id "$IGW_ID"
+    elif [[ "$route_target" != "$IGW_ID" ]]; then
+      echo "Error: public default route points to $route_target, expected $IGW_ID." >&2; exit 1
+    fi
+  else
+    route_target=$(aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$id" \
+      --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'].GatewayId | [0]" --output text)
+    [[ "$route_target" == "None" || -z "$route_target" ]] || { echo "Error: private route table has a default route ($route_target); remove it manually before continuing." >&2; exit 1; }
   fi
   printf '%s' "$id"
 }
@@ -38,4 +43,4 @@ PUBLIC_ROUTE_TABLE_ID=$(ensure_route_table "clf-${ENV_NAME}-rtb-public" "$PUBLIC
 PRIVATE_ROUTE_TABLE_ID=$(ensure_route_table "clf-${ENV_NAME}-rtb-private" "$PRIVATE_SUBNET_ID" no)
 echo "PUBLIC_ROUTE_TABLE_ID=$PUBLIC_ROUTE_TABLE_ID"
 echo "PRIVATE_ROUTE_TABLE_ID=$PRIVATE_ROUTE_TABLE_ID"
-echo "Only the public route table has an Internet Gateway default route; no NAT Gateway is created."
+echo "Only the public route table has an IGW default route; no NAT Gateway is created."

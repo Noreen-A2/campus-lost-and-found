@@ -7,10 +7,9 @@ PUBLIC_AZ="${PUBLIC_AZ:-us-east-1a}"
 PRIVATE_AZ="${PRIVATE_AZ:-us-east-1a}"
 
 ensure_subnet() {
-  local cidr="$1" name="$2" az="$3"
-  local id
+  local cidr="$1" name="$2" az="$3" id actual_az actual_vpc
   id=$(aws ec2 describe-subnets --region "$AWS_REGION" \
-    --filters "Name=vpc-id,Values=$VPC_ID" "Name=cidr-block,Values=$cidr" \
+    --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Name,Values=$name" \
     --query 'Subnets[0].SubnetId' --output text)
   if [[ "$id" == "None" || -z "$id" ]]; then
     id=$(aws ec2 create-subnet --region "$AWS_REGION" --vpc-id "$VPC_ID" \
@@ -21,9 +20,13 @@ ensure_subnet() {
   else
     echo "Reusing $name: $id" >&2
   fi
+  actual_vpc=$(aws ec2 describe-subnets --region "$AWS_REGION" --subnet-ids "$id" --query 'Subnets[0].VpcId' --output text)
+  actual_az=$(aws ec2 describe-subnets --region "$AWS_REGION" --subnet-ids "$id" --query 'Subnets[0].AvailabilityZone' --output text)
+  actual_cidr=$(aws ec2 describe-subnets --region "$AWS_REGION" --subnet-ids "$id" --query 'Subnets[0].CidrBlock' --output text)
+  [[ "$actual_vpc" == "$VPC_ID" && "$actual_az" == "$az" && "$actual_cidr" == "$cidr" ]] || {
+    echo "Error: existing subnet $id does not match VPC/AZ/CIDR requested ($VPC_ID/$az/$cidr)." >&2; exit 1; }
   printf '%s' "$id"
 }
-
 PUBLIC_SUBNET_ID=$(ensure_subnet "10.20.1.0/24" "clf-${ENV_NAME}-subnet-public-use1a" "$PUBLIC_AZ")
 PRIVATE_SUBNET_ID=$(ensure_subnet "10.20.2.0/24" "clf-${ENV_NAME}-subnet-private-use1a" "$PRIVATE_AZ")
 aws ec2 modify-subnet-attribute --region "$AWS_REGION" --subnet-id "$PUBLIC_SUBNET_ID" --map-public-ip-on-launch
