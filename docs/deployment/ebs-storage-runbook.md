@@ -106,6 +106,36 @@ grep -v '^[[:space:]]*#' /etc/fstab
 
 The entry should use the filesystem UUID and include `nofail`.
 
+### Verify mount persistence after reboot
+
+After confirming that `/mnt/data` is mounted and the UUID-based `/etc/fstab` entry is correct, reboot the EC2 instance:
+
+```bash
+sudo reboot
+```
+
+Reconnect to the instance after it becomes available, then run:
+
+```bash
+findmnt /mnt/data
+ls -ld /mnt/data/postgres
+```
+
+Verify that:
+
+- `/mnt/data` is mounted after reboot.
+- The mounted source matches the expected EBS filesystem UUID.
+- `/mnt/data/postgres` still exists.
+
+If the mount is missing, inspect the boot and mount logs before making changes:
+
+```bash
+sudo systemctl status mnt-data.mount
+sudo journalctl -b -u mnt-data.mount --no-pager
+```
+
+Capture the successful post-reboot verification as project evidence.
+
 Do not run the formatting/mount script again if the volume is already mounted. Verify the existing mount instead.
 
 ## 5. Create an encrypted snapshot
@@ -153,6 +183,7 @@ The script:
 
 - Verifies that the source snapshot is completed and encrypted.
 - Checks that the target EC2 instance is in the configured AZ.
+- Checks that the requested device name `/dev/sdg` is not already in use.
 - Creates a new gp3 volume from the snapshot.
 - Attaches it using `/dev/sdg`.
 - Verifies that the restored volume is encrypted and attached.
@@ -267,6 +298,7 @@ Noreen should capture the following evidence from the actual Learner Lab environ
 - [ ] `/mnt/data` mounted successfully.
 - [ ] `/mnt/data/postgres` directory exists.
 - [ ] UUID-based `/etc/fstab` entry includes `nofail`.
+- [ ] `/mnt/data` automatically mounted after EC2 reboot, with `/mnt/data/postgres` present.
 - [ ] Snapshot state is `completed` and encryption is enabled.
 - [ ] Restored volume created from the snapshot and encryption verified.
 - [ ] Restored volume attached to the same EC2 instance.
