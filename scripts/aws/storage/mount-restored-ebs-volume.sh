@@ -23,9 +23,7 @@ set -a
 source "$CONFIG_FILE"
 set +a
 
-AWS_REGION="${AWS_REGION:-us-east-1}"
 RESTORED_VOLUME_ID="${RESTORED_VOLUME_ID:-}"
-
 MOUNT_POINT="/mnt/data-restore"
 
 [[ -n "$RESTORED_VOLUME_ID" ]] || fail \
@@ -34,7 +32,7 @@ MOUNT_POINT="/mnt/data-restore"
 [[ "$RESTORED_VOLUME_ID" =~ ^vol-[0-9a-f]+$ ]] || fail \
     "Invalid restored volume ID: $RESTORED_VOLUME_ID"
 
-for cmd in lsblk blkid findmnt mount umount readlink; do
+for cmd in lsblk blkid findmnt mount umount readlink tr tail swapon; do
     command -v "$cmd" >/dev/null 2>&1 || fail \
         "Required command not found: $cmd"
 done
@@ -64,8 +62,7 @@ DEVICE="$(readlink -f "$DEVICE")"
 
 echo "Found restored volume device: $DEVICE"
 
-# Refuse to mount a disk with partitions. The expected snapshot contains
-# an ext4 filesystem directly on the original whole EBS device.
+# Refuse to mount a disk with partitions.
 CHILD_DEVICES="$(lsblk --noheadings --raw --output NAME "$DEVICE" | tail -n +2)"
 
 [[ -z "$CHILD_DEVICES" ]] || fail \
@@ -76,6 +73,16 @@ FILESYSTEM_TYPE="$(blkid -o value -s TYPE "$DEVICE" || true)"
 
 [[ "$FILESYSTEM_TYPE" == "ext4" ]] || fail \
     "Expected ext4 filesystem, found '${FILESYSTEM_TYPE:-none}'. Refusing to mount."
+
+# Refuse if the device or one of its child devices is being used as swap.
+while read -r SWAP_DEVICE; do
+    [[ -n "$SWAP_DEVICE" ]] || continue
+
+    SWAP_DEVICE="$(readlink -f "$SWAP_DEVICE")"
+
+    [[ "$SWAP_DEVICE" != "$DEVICE" ]] || fail \
+        "Restored volume is currently used as swap. Refusing to continue."
+done < <(swapon --noheadings --raw --show=NAME)
 
 # Refuse if the device is already mounted anywhere.
 if findmnt --source "$DEVICE" >/dev/null 2>&1; then
@@ -99,15 +106,15 @@ mount -t ext4 -o ro,noload "$DEVICE" "$MOUNT_POINT"
 MOUNT_SOURCE="$(findmnt --noheadings --output SOURCE --mountpoint "$MOUNT_POINT")"
 MOUNT_OPTIONS="$(findmnt --noheadings --output OPTIONS --mountpoint "$MOUNT_POINT")"
 
-[[ "$(readlink -f "$MOUNT_SOURCE")" == "$DEVICE" ]] || {
+if [[ "$(readlink -f "$MOUNT_SOURCE")" != "$DEVICE" ]]; then
     umount "$MOUNT_POINT" || true
     fail "Mounted source does not match the restored volume."
-}
+fi
 
-[[ ",$MOUNT_OPTIONS," == *",ro,"* ]] || {
+if [[ ",$MOUNT_OPTIONS," != *",ro,"* ]]; then
     umount "$MOUNT_POINT" || true
     fail "Mount is not read-only."
-}
+fi
 
 echo
 echo "Restored volume mounted successfully in read-only mode."
