@@ -31,7 +31,7 @@ if ssh "${SSH_OPTS[@]}" "$SSH_USER@$PUBLIC_IP" 'true' >/dev/null 2>&1; then pass
 expect_closed "external PostgreSQL/5432" "$PUBLIC_IP" 5432
 expect_closed "unlisted TCP/2222" "$PUBLIC_IP" 2222
 PROBE_TARGET="$NON_ADMIN_PROBE_USER@$NON_ADMIN_PROBE_HOST"
-if ! ssh "${PROBE_SSH_OPTS[@]}" "$PROBE_TARGET" 'command -v nc >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 && nc -z -w 4 "$PUBLIC_IP" 80' >/dev/null 2>&1; then
+if ! ssh "${PROBE_SSH_OPTS[@]}" "$PROBE_TARGET" "command -v nc >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 && nc -z -w 4 '$PUBLIC_IP' 80" >/dev/null 2>&1; then
   bad "non-admin probe host is not reachable or lacks nc/curl"
 else
   PROBE_PUBLIC_IP=$(ssh "${PROBE_SSH_OPTS[@]}" "$PROBE_TARGET" 'curl -fsS --max-time 8 https://checkip.amazonaws.com' | tr -d '[:space:]')
