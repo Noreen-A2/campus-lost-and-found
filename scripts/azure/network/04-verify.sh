@@ -38,7 +38,7 @@ public = subnets.get("snet-clf-public")
 private = subnets.get("snet-clf-private")
 assert public and public.get("addressPrefix") == os.environ["AZ_EXPECTED_PUBLIC_CIDR"], "Public subnet missing or has wrong CIDR"
 assert private and private.get("addressPrefix") == os.environ["AZ_EXPECTED_PRIVATE_CIDR"], "Private subnet missing or has wrong CIDR"
-assert public.get("networkSecurityGroup", {}).get("id"), "Public subnet has no associated NSG"
+assert public.get("networkSecurityGroup", {}).get("id", "").lower().endswith("/" + os.environ["AZ_NSG_NAME"].lower()), "Public subnet is not associated with the expected NSG"
 
 by_name = {r.get("name"): r for r in rules}
 expected = {
