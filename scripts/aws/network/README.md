@@ -13,8 +13,9 @@ The web security group allows TCP 80 publicly and TCP 22 from ADMIN_CIDR (/32) o
 5. Run configure-routes.sh.
 6. Run create-security-groups.sh and save SG_ID.
 7. Run create-ec2.sh and save INSTANCE_ID and PUBLIC_IP.
-8. On a newly launched instance, wait for cloud-init: ssh ubuntu@PUBLIC_IP 'cloud-init status --wait && docker compose version'. The first login after Docker installation may need a fresh session for the ubuntu docker-group membership.
-9. Configure the application stack using Ali's Compose deliverable, then run boundary-tests.sh with the required probe settings below.
+8. On a newly launched instance, wait for cloud-init: ssh -i "$SSH_KEY_PATH" ubuntu@PUBLIC_IP 'cloud-init status --wait && docker compose version'. The first login after Docker installation may need a fresh session for the ubuntu docker-group membership.
+9. Verify IMDSv2 from the instance: an unauthenticated GET to http://169.254.169.254/latest/meta-data/ must return HTTP 401; obtain a token with a PUT to /latest/api/token using X-aws-ec2-metadata-token-ttl-seconds: 21600, then repeat the metadata GET with X-aws-ec2-metadata-token: TOKEN and confirm it succeeds. Never place the token in evidence.
+10. Configure the application stack using Ali's Compose deliverable, then run boundary-tests.sh with the required probe settings below.
 
 The scripts are parameterized from infra.env, use the AWS CLI, and validate key resource attributes before reuse. They do not create live resources unless Noreen runs them in the approved Learner Lab.
 
