@@ -1,6 +1,5 @@
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +10,8 @@ from pydantic import BaseModel, Field
 from openai import AsyncOpenAI
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
+
+from app.config import get_settings
 
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
@@ -63,19 +64,12 @@ def _find_http_exception(exc: BaseException) -> HTTPException | None:
     return None
 
 
-def _get_tool_text(result: Any) -> str:
-    parts = []
+def _get_nested_exceptions(error):
+    """Recursively extract exceptions from nested ExceptionGroups."""
+    yield error
 
-    for item in getattr(result, "content", []) or []:
-        if getattr(item, "text", None):
-            parts.append(item.text)
-        else:
-            parts.append(str(item))
-
-    if getattr(result, "isError", False):
-        return "TOOL_ERROR: " + "\n".join(parts)
-
-    return "\n".join(parts) or "Tool returned no text content."
+    for nested in getattr(error, "exceptions", ()):
+        yield from _get_nested_exceptions(nested)
 
 
 def _get_openai_tools(mcp_tools: list) -> list:
@@ -99,6 +93,21 @@ def _get_openai_tools(mcp_tools: list) -> list:
     return definitions
 
 
+def _get_tool_text(result: Any) -> str:
+    parts = []
+
+    for item in getattr(result, "content", []) or []:
+        if getattr(item, "text", None):
+            parts.append(item.text)
+        else:
+            parts.append(str(item))
+
+    if getattr(result, "isError", False):
+        return "TOOL_ERROR: " + "\n".join(parts)
+
+    return "\n".join(parts) or "Tool returned no text content."
+
+
 @router.get("")
 async def assistant_page():
     if not TEMPLATE_PATH.is_file():
@@ -115,7 +124,9 @@ async def assistant_chat(
     body: ChatRequest,
     authorization: str | None = Header(default=None),
 ):
-    mcp_enabled = os.getenv("MCP_ENABLED", "false").lower() == "true"
+    settings = get_settings()
+
+    mcp_enabled = settings.mcp_enabled
 
     if not mcp_enabled:
         raise HTTPException(
@@ -123,13 +134,10 @@ async def assistant_chat(
             detail="The AI Assistant is currently disabled.",
         )
 
-    mcp_url = os.getenv(
-        "MCP_SERVER_URL",
-        "http://mcp:8001/mcp",
-    )
+    mcp_url = settings.mcp_server_url
 
-    api_key = os.getenv("LLM_API_KEY", "").strip()
-    model = os.getenv("LLM_MODEL", "").strip()
+    api_key = settings.llm_api_key.strip()
+    model = settings.llm_model.strip()
 
     if not api_key or not model:
         raise HTTPException(
@@ -145,6 +153,7 @@ async def assistant_chat(
 
     headers = {"Authorization": authorization}
     openai_client = AsyncOpenAI(api_key=api_key)
+
     trace = []
     tool_calls_count = 0
 
@@ -295,10 +304,49 @@ async def assistant_chat(
         if http_exc is not None:
             raise http_exc
 
+        exceptions = list(_get_nested_exceptions(exc))
+
+        # MCP rejected the Bearer token
+        for error in exceptions:
+            status_code = getattr(error, "status_code", None)
+
+            response = getattr(error, "response", None)
+            if response is not None:
+                status_code = getattr(
+                    response,
+                    "status_code",
+                    status_code,
+                )
+
+            if status_code == 401:
+                raise HTTPException(
+                    status_code=401,
+                    detail="MCP server rejected the authentication token.",
+                ) from exc
+
+        # MCP server is unreachable
+        connection_errors = {
+            "ConnectError",
+            "ConnectTimeout",
+            "ConnectionError",
+            "ConnectionRefusedError",
+            "TimeoutError",
+            "RemoteProtocolError",
+        }
+
+        if any(
+            type(error).__name__ in connection_errors
+            for error in exceptions
+        ):
+            raise HTTPException(
+                status_code=503,
+                detail="MCP server unreachable. Check the MCP server connection.",
+            ) from exc
+
         raise HTTPException(
             status_code=502,
             detail=(
-                f"Assistant connection failed ({type(exc).__name__}). "
+                "Assistant connection failed. "
                 "Check the MCP server and LLM configuration."
             ),
         ) from exc
