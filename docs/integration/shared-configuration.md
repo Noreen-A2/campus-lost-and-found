@@ -83,7 +83,7 @@ Region, AZ, CIDRs, admin IP /32, instance/volume/bucket IDs, DuckDNS domain and 
 | Column | Type | Rules |
 |--------|------|-------|
 | `id` | `SERIAL` PK | Readable report ID shown to the user |
-| `report_type` | `VARCHAR(10)` | Required: `lost` or `found` |
+| `report_type` | `VARCHAR(10)` | Required: `lost` or `found` (enforced by `CHECK` constraint `ck_reports_report_type`) |
 | `title` | `VARCHAR(120)` | Required |
 | `description` | `TEXT` | Required |
 | `campus_location` | `VARCHAR(100)` | Required |
@@ -93,8 +93,16 @@ Region, AZ, CIDRs, admin IP /32, instance/volume/bucket IDs, DuckDNS domain and 
 | `photo_content_type` | `VARCHAR(50)` | `image/jpeg` or `image/png` |
 | `edit_code_hash` | `VARCHAR(64)` | SHA-256 of the 8-character edit code |
 | `owner_id` | `VARCHAR(64)` | `NULL` for web posts; token's user ID for MCP posts |
-| `status` | `VARCHAR(16)` | `open` (default) or `claimed` |
-| `created_at`, `updated_at` | `TIMESTAMP` | UTC |
+| `status` | `VARCHAR(16)` | `open` (server default) or `claimed` (enforced by `CHECK` constraint `ck_reports_status`) |
+| `created_at`, `updated_at` | `TIMESTAMPTZ` | UTC; server default `now()`, `updated_at` refreshed by the app on update |
+
+### 5.1 Database-level rules and changing the schema
+
+- The rules above are enforced by PostgreSQL itself, not only by the app, so rows written with raw SQL, `psql` or a `pg_dump` restore follow the same rules. A row with another `report_type` or `status` value is rejected.
+- `status`, `created_at` and `updated_at` have server defaults, so an `INSERT` that leaves them out still gets `open` and the current time.
+- The app creates the table with SQLAlchemy `create_all` on startup. `create_all` only creates missing tables; it **never alters an existing table**. A `reports` table created before these rules were added keeps its old definition.
+- **Dropping and recreating `reports` is acceptable only on an empty development database** (a local machine or a throwaway test container) that holds no data anyone needs. Never drop the table on the AWS EC2 or Azure database, or on any database that holds reports, evidence or backups you still need.
+- To change the schema of a database that holds data, apply an `ALTER TABLE` by hand (e.g. `ALTER TABLE reports ADD CONSTRAINT ck_reports_status CHECK (status IN ('open', 'claimed'));`) after checking that existing rows satisfy it, take a `pg_dump` first, and get Noreen's review on the change to this section.
 
 ## 6. Application interfaces
 

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ report.title }} · Campus Lost &amp; Found{% endblock %}
+{% block content %}
+  {% if message %}
+    <div class="alert">{{ message }}</div>
+  {% endif %}
+  {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+
+  <div class="card">
+    <div>
+      <span class="badge badge-{{ report.report_type }}">{{ report.report_type }}</span>
+      <span class="badge {% if report.status == 'claimed' %}badge-claimed{% else %}badge-found{% endif %}">
+        {{ report.status }}
+      </span>
+    </div>
+    <h2>#{{ report.id }} &mdash; {{ report.title }}</h2>
+    <p class="muted">{{ report.campus_location }} &middot; {{ report.item_date }}</p>
+    <p>{{ report.description }}</p>
+    {% if report.contact_note %}
+      <p><strong>Contact note:</strong> {{ report.contact_note }}</p>
+    {% endif %}
+    {% if report.photo_s3_key %}
+      <img class="detail-photo" src="/reports/{{ report.id }}/photo" alt="{{ report.title }}" />
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>Replace Photo</h3>
+    <form method="post" action="/reports/{{ report.id }}/photo" enctype="multipart/form-data">
+      <label for="replace_code">Edit Code *</label>
+      <input id="replace_code" name="edit_code" type="text" required />
+      <label for="new_photo" style="margin-top:0.6rem;">New JPEG or PNG (max 5 MB) *</label>
+      <input id="new_photo" name="photo" type="file" accept="image/jpeg,image/png" required />
+      <button class="btn" type="submit" style="margin-top:0.75rem;">Upload Replacement</button>
+    </form>
+  </div>
+
+  {% if report.status == "open" %}
+    <div class="card">
+      <h3>Mark as Claimed</h3>
+      <form method="post" action="/reports/{{ report.id }}/claim">
+        <label for="claim_code">Edit Code or Coordinator Code *</label>
+        <input id="claim_code" name="edit_code" type="text" required />
+        <button class="btn" type="submit" style="margin-top:0.75rem;">Mark Claimed</button>
+      </form>
+    </div>
+  {% endif %}
+{% endblock %}
