@@ -41,3 +41,17 @@ Before the HTTPS phase, register the free DuckDNS subdomain in the operator's Du
 ## Ownership boundary
 
 Nour owns data-volume creation, filesystem setup, mounting, snapshots and restore. This branch does not modify Nour's scripts/setup-data-volume.sh.
+
+## AWS Console fallback runbook (Noreen only)
+
+Use this only if a script must be recreated manually in the AWS Academy Learner Lab. Keep the same region, names, tags and IDs used by infra.env. Do not create a NAT Gateway or Elastic IP.
+
+1. **VPC:** open VPC > Your VPCs > Create VPC. Choose VPC only, name clf-lab-vpc, IPv4 CIDR 10.0.0.0/16, region us-east-1. Enable DNS resolution and DNS hostnames.
+2. **Subnets:** open Subnets > Create subnet. Create clf-lab-subnet-public-use1a (10.0.1.0/24) and clf-lab-subnet-private-use1a (10.0.2.0/24), both in us-east-1a. Enable auto-assign public IPv4 only on the public subnet.
+3. **Internet Gateway:** create clf-lab-igw and attach it to the project VPC.
+4. **Route tables:** create clf-lab-rtb-public and clf-lab-rtb-private. Associate each with its matching subnet. Add 0.0.0.0/0 -> the project IGW only to the public route table. Leave the private route table without a default route.
+5. **Web Security Group:** create clf-lab-sg-web in the project VPC. Add inbound TCP 80 from 0.0.0.0/0 and TCP 22 from the current administrator IPv4 /32 only. Do not add TCP 5432, 8000 or any other inbound rule.
+6. **EC2:** launch Ubuntu Server 24.04 LTS, t3.micro, in the public subnet, with an existing key pair and the web SG. Attach LabInstanceProfile. Require IMDSv2 and set metadata hop limit 2. Configure a 16 GiB gp3 encrypted root volume. Do not create an Elastic IP. The scripted path also installs Docker Engine and the Compose plugin through cloud-init.
+7. **Review:** confirm the VPC/subnet CIDRs, public route to the IGW, no private default route, only the two intended web SG rules, no NAT Gateway and no Elastic IP. Confirm the instance tags and encrypted root volume before handing IDs to the project team.
+
+The console path is a manual fallback; prefer the scripts so the exact commands and reproducible configuration remain in the Git history. The S3 Gateway Endpoint is optional and must not be created without instructor approval.
