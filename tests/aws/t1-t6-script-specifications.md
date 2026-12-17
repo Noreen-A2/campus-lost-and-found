@@ -16,7 +16,7 @@
 | Future script (proposed name) | Covers | Runs on | Inputs (from `infra.env`) | Outputs | Redaction |
 |---|---|---|---|---|---|
 | `t1_health_and_create` | T1.1, T1.3 | Jowairya laptop | `APP_BASE_URL` | Log with status codes | IP replaced with `<EC2_PUBLIC_IP>` |
-| `t2_upload_validation` | T2.1–T2.4 | Jowairya laptop | `APP_BASE_URL`, synthetic file paths | Status code per case | same |
+| `t2_upload_validation` | T2.1–T2.5 | Jowairya laptop | `APP_BASE_URL`, synthetic file paths | Status code per case | same |
 | `t3_search_and_auth` | T3.1–T3.3 | Jowairya laptop | `APP_BASE_URL` | Result counts, status codes | edit codes masked |
 | `t4_versioning_claim` | T4.1–T4.4 | Noreen (needs S3 CLI) | `S3_BUCKET_NAME`, `AWS_REGION`, `APP_BASE_URL`, `COORDINATOR_CODE` (env only) | Version listings before/after | version IDs may be truncated |
 | `t5_s3_security` | T5.1–T5.3, T5.6 | Noreen | bucket, region | Config dumps | account ID masked |
@@ -26,7 +26,7 @@
 ## Expected-behaviour oracle
 Each check compares against the "Expected result" column in `t1-t6-test-cases.md`; the script spec adds no new expectations.
 
-## Open questions (UNVERIFIED)
-1. Request format (form vs JSON) for the routes in shared-configuration §6.1 — ask Hana (#11/#12).
+## Open questions / settled points
+1. Request format is settled: `multipart/form-data` to `POST /submit`.
 2. Whether Nour's/Jana's scripts already cover T5.1–T5.3 and T6.2–T6.4; avoid duplicating, reference their logs instead.
-3. Behaviour at exactly 5 MB.
+3. Boundary is settled: 5,242,880 bytes accepted, 5,242,881 returns 413 (T2.4, T2.5).

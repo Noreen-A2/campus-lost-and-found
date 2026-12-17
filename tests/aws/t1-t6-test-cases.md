@@ -1,6 +1,6 @@
 # T1–T6 Test Case Matrix (Issue #19)
 
-**Status:** all tests **NOT RUN**. Routes come from shared-configuration §6.1: `GET /`, `GET/POST /submit`, `GET /reports/{id}`, `GET|POST /reports/{id}/photo`, `POST /reports/{id}/claim`, `GET /health`. Request encoding (form vs JSON) is UNVERIFIED until #11 is delivered. Synthetic data only. Evidence files go in `docs/evidence/aws/` (naming in `../../evidence-collection-plan.md`).
+**Status:** all tests **NOT RUN**. Routes come from shared-configuration §6.1: `GET /`, `GET/POST /submit`, `GET /reports/{id}`, `GET|POST /reports/{id}/photo`, `POST /reports/{id}/claim`, `GET /health`. Forms are submitted as `multipart/form-data` to `POST /submit` (confirmed by reviewer; app merged to `main` in PR 49). Synthetic data only. Evidence files go in `docs/evidence/aws/` (naming in `../../evidence-collection-plan.md`).
 
 **Run ownership (issue #19):** T1–T4 Jowairya (public); T5–T6 Noreen (AWS-internal). "Status" becomes PASS/FAIL only after execution.
 
@@ -19,7 +19,8 @@ Common fields for every test: **Actual result:** _(blank)_ · **Status:** NOT RU
 | T2.1 | Valid JPEG/PNG ≤ 5 MB accepted | 5 MB limit, JPEG/PNG | Small synthetic image | #11, #8 | Submit report with valid image | Accepted; photo stored at `reports/{id}/photo` |
 | T2.2 | Spoofed/non-image rejected | Magic-byte check | File with `.jpg` name but non-image bytes | #11 | Submit with spoofed file | HTTP 400 |
 | T2.3 | Oversized rejected | Streamed 5 MB limit | Synthetic file > 5 MB | #11 | Submit oversized file | HTTP 413 |
-| T2.4 | Boundary size | 5 MB limit | File of exactly 5 MB (**boundary behaviour UNVERIFIED**) | #11 | Submit | Record observed code; confirm with Hana |
+| T2.4 | Exact boundary accepted | 5 MB limit | File of exactly 5 MB (5,242,880 bytes) | #11 | Submit | Accepted (exactly 5 MB is allowed) |
+| T2.5 | One byte over rejected | 5 MB limit | File of 5,242,881 bytes | #11 | Submit | HTTP 413 |
 
 ## T3 – Search and authorization
 | ID | Objective | Requirement | Preconditions | Dependencies | Steps | Expected result |
@@ -53,6 +54,17 @@ Common fields for every test: **Actual result:** _(blank)_ · **Status:** NOT RU
 | T6.2 | Only 80 and admin /32 SSH open | SG design | SG exists | #6 | Noreen runs boundary tests | No other inbound rules |
 | T6.3 | IAM create-user denied | Least privilege | LabRole session (Noreen) | #7 | Run Nour's denied-IAM script | AccessDenied (record actual) |
 | T6.4 | No NAT/EIP | Budget rule | Network built | #6 | List NAT gateways and EIPs | Zero |
+
+## Existing scripts to reuse (Nour, #7/#8; run by Noreen)
+| Test | Existing script | Notes |
+|---|---|---|
+| T5.5 | `test-labrole-s3-access.sh <bucket> --container` (on EC2) | No static keys, IMDSv1 → 401, caller is LabRole, put/get, container check |
+| T5.2 / T5.3 | `test-s3-security.sh` | Anonymous 403; signed HTTPS 200 vs same signed request over HTTP denied (TLS-only) |
+| T5.6 | `test-presigned-url.sh` | 60 s URL works, then 403 after 65 s wait |
+| T4.1 (S3 side) | `test-s3-versioning.sh` | Two uploads to `reports/test/photo` give 2+ versions; the app-driven same-key replace via `POST /reports/{id}/photo` is still tested separately |
+| T6.3 | `test-denied-iam.sh` | `iam:CreateUser` AccessDenied (account IDs redacted) |
+| Cleanup | `cleanup-s3-test-objects.sh` | Run after evidence is saved; removes only `reports/test/` versions |
+Do not duplicate these; reference their redacted output as evidence. Temporary photo URL via the app is `POST /reports/{id}/temp-url` (edit code or coordinator code, form field `edit_code`).
 
 ## T7–T8
 See `t7-t8-recovery-test-plan.md` (issue #20).

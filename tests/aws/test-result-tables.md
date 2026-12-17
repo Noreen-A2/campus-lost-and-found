@@ -8,6 +8,7 @@
 | T1.3 | Create synthetic report | Submission | Synthetic data | #11, #14 | see cases | Created, ID+code | — | NOT RUN | PENDING EVIDENCE | — |
 | T2.1 | Valid image accepted | Upload | Test image | #11, #8 | see cases | Accepted | — | NOT RUN | PENDING EVIDENCE | — |
 | T2.2 | Spoofed file | Magic-byte | Fake .jpg | #11 | see cases | 400 | — | NOT RUN | PENDING EVIDENCE | — |
+| T2.4 | Exactly 5 MB (5,242,880 B) accepted | 5 MB limit | Boundary file | #11 | see cases | Accepted | — | NOT RUN | PENDING EVIDENCE | — |
 | T2.3 | Oversized | 5 MB | >5 MB file | #11 | see cases | 413 | — | NOT RUN | PENDING EVIDENCE | — |
 | T3.1 | Keyword search | Search | Seed reports | #12 | see cases | Matches only | — | NOT RUN | PENDING EVIDENCE | — |
 | T3.2 | Filters | Search | Seed reports | #12 | see cases | Filtered | — | NOT RUN | PENDING EVIDENCE | — |
@@ -26,7 +27,7 @@
 | T8-A | Recovery via EBS snapshot | Recovery | Snapshot | #9, #14 | plan §T8-A | Data intact | — | NOT RUN | PENDING EVIDENCE | — |
 | T8-B | Recovery via S3 dump | Recovery | Dump in S3 | #17, #14 | plan §T8-B | Data intact | — | NOT RUN | PENDING EVIDENCE | — |
 
-Rows for T1.2, T2.4, T3.x extras, T4.4, T5.3, T6.2, T6.4 follow the same format; add when executing.
+Rows for T1.2, T2.5 (5,242,881 B → 413), T3.x extras, T4.4, T5.3, T6.2, T6.4 follow the same format; add when executing.
 
 ## Summary (fill in after execution)
 Executed: 0 / 21 · Passed: — · Failed: — · Blocked: — · Reviewer: PENDING REVIEW

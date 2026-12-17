@@ -16,7 +16,8 @@ VPC 10.0.0.0/16; public subnet 10.0.1.0/24 (IGW), private 10.0.2.0/24 (no IGW ro
 ## 4. AWS infrastructure *[PLANNED]*
 Scripts by Jana (#4–6), Nour (#7–9); zero NAT Gateways, zero Elastic IPs; run by Noreen. Verified status: PENDING DEPLOYMENT.
 
-## 5. Application implementation *[PLANNED]*
+## 5. Application implementation *[IMPLEMENTED: merged to `main` in PR 49; NOT yet verified by T1–T8]*
+Submission forms are `multipart/form-data` posted to `POST /submit`. Exactly 5 MB (5,242,880 bytes) is accepted; one byte more returns 413 (per reviewer; to be confirmed by T2.4/T2.5).
 ### 5.1 FastAPI
 Port 8000 non-root, Jinja2 UI, SQLAlchemy, `GET /health` (200/503), edit-code (SHA-256 stored), `COORDINATOR_CODE`, 5 MB streamed limit (413), magic-byte JPEG/PNG check (400).
 ### 5.2 PostgreSQL

@@ -33,17 +33,22 @@ All AWS actions are executed by **Noreen** in her Learner Lab account. Evidence 
 
 ## T8 – Dual database recovery
 
-### Path A – EBS snapshot
-- **Preconditions:** encrypted 5 GB gp3 volume mounted at `/mnt/data`; snapshot made by Maryam's `ebs-snapshot.sh` (#16) or Nour's script (#8/#9); synthetic marker data (known report IDs/count) recorded *before* snapshot; additional post-snapshot record added to prove restore point.
-- **Required resources:** snapshot ID (masked in evidence), replacement volume, EC2 in us-east-1a.
-- **Required scripts:** Nour's snapshot/restore (#9, "with documented fallback"), Maryam's `ebs-snapshot.sh`.
-- **Backup identification:** snapshot ID, creation time, tag `Project=campus-lost-and-found`.
-- **Restore procedure (high level, to be taken from #9):** stop db → create volume from snapshot → attach/mount at `/mnt/data` → start db. Exact commands **UNVERIFIED**; do not improvise.
-- **Integrity verification:** compare report count and marker IDs with the pre-snapshot record; post-snapshot record absent (proves point-in-time); `/health` 200; app lists reports.
-- **Expected:** data equals snapshot state. **Failure:** mount fails, DB won't start, counts differ.
-- **Evidence:** snapshot listing, volume attach, before/after counts, `/health`.
-- **Timings:** start of restore → `/health` 200.
-- **Safety:** use only synthetic data; confirm correct volume ID; never delete the original volume until verified; take a fresh snapshot first; Noreen only.
+### Path A – EBS snapshot (follows `docs/deployment/ebs-storage-runbook.md`, issue #9)
+Source of truth: Nour's merged runbook. Run by **Noreen**. Original `/mnt/data` and the live stack are never touched.
+- **Preconditions:** encrypted 5 GB gp3 data volume mounted at `/mnt/data` with `/mnt/data/postgres`; synthetic reports created *before* the snapshot (note one report ID, used as `EXPECT_REPORT_ID`); `DATA_VOLUME_ID` in local `infra.env`.
+- **Required scripts (all from Nour, #9):** `scripts/aws/storage/create-ebs-snapshot.sh` (then `DATA_SNAPSHOT_ID` in `infra.env`), `restore-ebs-snapshot.sh` (new encrypted gp3 volume attached as `/dev/sdg`; does not format or mount it), `mount-restored-ebs-volume.sh <vol-id>` (on EC2: mounts **read-only** at `/mnt/data-restore` with `ro,noload`), `verify-restored-postgres.sh`, `cleanup-restored-ebs-volume.sh`.
+- **Procedure (runbook §5–7):**
+  1. Snapshot; verify State `completed`, Encrypted `true`, size 5.
+  2. Restore to a separate volume; verify `in-use`, encrypted, us-east-1a, attached to the instance.
+  3. On EC2: `sudo bash mount-restored-ebs-volume.sh <vol-id>`; verify `findmnt /mnt/data-restore` shows `ro`.
+  4. On EC2: `sudo EXPECT_REPORT_ID=<id> bash verify-restored-postgres.sh`. It copies `/mnt/data-restore/postgres`, starts a throwaway `postgres:16-alpine` (no network, no published port, 256 MB) and queries `reports`.
+  5. `sudo umount /mnt/data-restore`, then `bash scripts/aws/storage/cleanup-restored-ebs-volume.sh --unmounted`; remove `RESTORED_VOLUME_ID` from `infra.env`.
+- **Expected result:** the script prints crash-recovery log lines (`database system was not properly shut down; automatic recovery in progress`, then `ready to accept connections`; expected for a snapshot of a running DB), the report count, the `EXPECT_REPORT_ID` check, and ends `RESULT: PASS`. Live DB untouched.
+- **Failure conditions:** read-only mount refused; Postgres does not start on the copy; count below `MIN_REPORTS` (default 1) or `EXPECT_REPORT_ID` missing; restored volume mounted anywhere but `/mnt/data-restore`.
+- **Learner Lab may block restore:** if denied, do not retry repeatedly; keep original volume and snapshot; capture the exact error, command and time; mark **BLOCKED**, never PASS (runbook §8).
+- **Evidence (runbook §9):** snapshot Completed/Encrypted; restored volume encrypted and attached; `/mnt/data-restore` mounted read-only with contents; `verify-restored-postgres.sh` output (recovery lines, count, `RESULT: PASS`); cleanup output. Redact account IDs and IPs.
+- **Timings:** restore start → `RESULT: PASS`.
+- **Safety:** synthetic data only; **never mount the restored volume at `/mnt/data`**: it is a block copy with the same filesystem UUID as the original; **do not reboot while the restored volume is attached** (the `UUID=` fstab entry could match either disk); delete the restored volume as soon as evidence is saved; keep the snapshot until Noreen confirms collection is complete; an EBS snapshot of a running DB is crash-consistent only (Path B covers a logical backup).
 
 ### Path B – S3 `pg_dump` backup
 - **Preconditions:** `db-backup-to-s3.sh` (#17) produced `backups/db-<timestamp>.sql`; marker data recorded before backup.
