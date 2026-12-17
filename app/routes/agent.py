@@ -1,5 +1,6 @@
 
 import json
+import httpx
 from pathlib import Path
 from typing import Any
 
@@ -7,7 +8,7 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, AuthenticationError
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
@@ -126,9 +127,7 @@ async def assistant_chat(
 ):
     settings = get_settings()
 
-    mcp_enabled = settings.mcp_enabled
-
-    if not mcp_enabled:
+    if not settings.mcp_enabled:
         raise HTTPException(
             status_code=503,
             detail="The AI Assistant is currently disabled.",
@@ -299,32 +298,35 @@ async def assistant_chat(
         raise
 
     except Exception as exc:
+        exceptions = list(_get_nested_exceptions(exc))
+
+        # OpenAI authentication errors are server configuration errors.
+        if any(
+            isinstance(error, AuthenticationError)
+            for error in exceptions
+        ):
+            raise HTTPException(
+                status_code=502,
+                detail="LLM provider rejected the API key.",
+            ) from exc
+
         http_exc = _find_http_exception(exc)
 
         if http_exc is not None:
             raise http_exc
 
-        exceptions = list(_get_nested_exceptions(exc))
+        # Only HTTPX 401 responses indicate MCP authentication rejection.
+        if any(
+            isinstance(error, httpx.HTTPStatusError)
+            and error.response.status_code == 401
+            for error in exceptions
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="MCP server rejected the authentication token.",
+            ) from exc
 
-        # MCP rejected the Bearer token
-        for error in exceptions:
-            status_code = getattr(error, "status_code", None)
-
-            response = getattr(error, "response", None)
-            if response is not None:
-                status_code = getattr(
-                    response,
-                    "status_code",
-                    status_code,
-                )
-
-            if status_code == 401:
-                raise HTTPException(
-                    status_code=401,
-                    detail="MCP server rejected the authentication token.",
-                ) from exc
-
-        # MCP server is unreachable
+        # MCP server connection failures.
         connection_errors = {
             "ConnectError",
             "ConnectTimeout",
@@ -340,7 +342,10 @@ async def assistant_chat(
         ):
             raise HTTPException(
                 status_code=503,
-                detail="MCP server unreachable. Check the MCP server connection.",
+                detail=(
+                    "MCP server unreachable. "
+                    "Check the MCP server connection."
+                ),
             ) from exc
 
         raise HTTPException(
