@@ -141,6 +141,37 @@ aws s3api put-bucket-lifecycle-configuration \
     --lifecycle-configuration \
     '{"Rules":[{"ID":"ExpireNoncurrentVersionsAfter30Days","Status":"Enabled","Filter":{"Prefix":""},"NoncurrentVersionExpiration":{"NoncurrentDays":30}}]}'
 
+# Required project tags (docs/conventions/naming.md). Teardown and the final
+# audit find resources by Project=campus-lost-and-found.
+# put-bucket-tagging replaces the whole tag set, so re-running is safe.
+echo "Applying project tags..."
+
+aws s3api put-bucket-tagging \
+    --bucket "$BUCKET" \
+    --region "$REGION" \
+    --tagging "TagSet=[
+        {Key=Name,Value=$BUCKET},
+        {Key=Project,Value=campus-lost-and-found},
+        {Key=Course,Value=CSE363},
+        {Key=Environment,Value=$ENVIRONMENT},
+        {Key=Component,Value=storage},
+        {Key=Author,Value=nourrashadd},
+        {Key=Operator,Value=${OWNER:-noreen}},
+        {Key=ManagedBy,Value=script:create-s3-bucket.sh},
+        {Key=Teardown,Value=true}
+    ]"
+
+TAGGED_PROJECT=$(aws s3api get-bucket-tagging \
+    --bucket "$BUCKET" \
+    --region "$REGION" \
+    --query "TagSet[?Key=='Project'].Value | [0]" \
+    --output text)
+
+if [[ "$TAGGED_PROJECT" != "campus-lost-and-found" ]]; then
+    echo "ERROR: Project tag was not applied to the bucket."
+    exit 1
+fi
+
 echo
 echo "SUCCESS: S3 bucket configured securely."
 echo "Bucket: $BUCKET"
@@ -150,6 +181,7 @@ echo "Encryption: SSE-S3"
 echo "Public Access: Blocked"
 echo "HTTPS-only policy: Applied"
 echo "Noncurrent versions expire after: 30 days"
+echo "Tags: Project=campus-lost-and-found, Component=storage, ManagedBy=script:create-s3-bucket.sh, Teardown=true"
 
 echo
 echo "Add this value to infra.env:"

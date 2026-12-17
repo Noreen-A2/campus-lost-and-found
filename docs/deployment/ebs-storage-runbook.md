@@ -44,6 +44,8 @@ bash scripts/aws/storage/create-ebs-volume.sh
 
 The script creates a 5 GB encrypted gp3 volume in `us-east-1a`, tags it, and attaches it to the configured EC2 instance.
 
+Re-running is safe. If `DATA_VOLUME_ID` is already set in `infra.env` and that volume exists, the script reuses it (attaching it if needed) instead of creating another 5 GB volume. If `DATA_VOLUME_ID` is empty but a `clf-lab-ebs-data` volume already exists, the script stops and prints its ID so you can add it to `infra.env`.
+
 Save the printed volume ID in the local `infra.env`:
 
 ```bash
@@ -247,6 +249,18 @@ ls -la /mnt/data-restore/postgres
 
 Verify that the mount options include `ro`.
 
+### Prove PostgreSQL starts on the restored data (test T8)
+
+A file listing is not enough for T8: the database itself must start from the restored copy. Copy `scripts/aws/storage/verify-restored-postgres.sh` to the instance and run it while `/mnt/data-restore` is mounted:
+
+```bash
+sudo EXPECT_REPORT_ID=<id of a report created before the snapshot> bash verify-restored-postgres.sh
+```
+
+The script copies `/mnt/data-restore/postgres` to a temporary directory (the restored mount stays read-only). It then starts a throwaway `postgres:16-alpine` container on the copy, with no network, no published port and a 256 MB memory limit, and queries the `reports` table. A snapshot of a running database is crash-consistent, so the log shows `database system was not properly shut down; automatic recovery in progress`, then `ready to accept connections`. That is expected, and it is the evidence that crash recovery worked. Expected end: `RESULT: PASS`. The container and the copy are removed automatically; the live database is not touched.
+
+Defaults match `.env.example` (`POSTGRES_USER=lostfound_app`, `POSTGRES_DB=lostfound`); override them with environment variables if the live `.env` differs. `MIN_REPORTS` (default 1) sets the minimum row count.
+
 After verification, unmount the restored volume:
 
 ```bash
@@ -254,6 +268,20 @@ sudo umount /mnt/data-restore
 ```
 
 Do not run `mkfs`, filesystem repair commands, or the original volume mount script against the restored volume.
+
+### Remove the restored volume before any reboot
+
+**Do not reboot the instance while the restored volume is attached.** It is a block copy, so its filesystem has the same UUID as the original. The `UUID=...` line in `/etc/fstab` can then match either disk at boot, and the restored copy could be mounted at `/mnt/data` underneath PostgreSQL. The volume also costs money until it is deleted.
+
+As soon as the evidence above is saved, unmount it on the instance (previous step), then on the operator machine:
+
+```bash
+bash scripts/aws/storage/cleanup-restored-ebs-volume.sh --unmounted
+```
+
+The script only accepts a volume tagged `Name=clf-lab-ebs-restored` and `ManagedBy=script:restore-ebs-snapshot.sh`, and refuses `DATA_VOLUME_ID`. It detaches the copy, deletes it, and leaves the original volume and the snapshot alone. Without `--unmounted` it stops and reminds you to unmount first. Then remove `RESTORED_VOLUME_ID` from `infra.env`.
+
+If a reboot happened by mistake while both were attached, check `findmnt -n -o SOURCE /mnt/data` against the original volume's device (`lsblk -o NAME,SERIAL`) before starting the containers.
 
 ## 8. Learner Lab restore restrictions
 
@@ -302,6 +330,8 @@ Noreen should capture the following evidence from the actual Learner Lab environ
 - [ ] Restored volume created from the snapshot and encryption verified.
 - [ ] Restored volume attached to the same EC2 instance.
 - [ ] Restored filesystem mounted read-only at `/mnt/data-restore`, with contents inspected.
+- [ ] `verify-restored-postgres.sh` output: crash-recovery log lines, report count, `RESULT: PASS` (T8).
+- [ ] `cleanup-restored-ebs-volume.sh` output: restored volume detached and deleted.
 - [ ] If restore is blocked, exact error and screenshot are recorded instead.
 
 ## 10. Safety and cleanup
@@ -311,5 +341,7 @@ Noreen should capture the following evidence from the actual Learner Lab environ
 - Never mount the restored volume over `/mnt/data`.
 - Do not detach the original volume during verification.
 - Unmount `/mnt/data-restore` after inspection.
-- Do not delete the snapshot or restored volume until Noreen confirms that evidence collection is complete.
+- Never reboot while the restored volume is attached (same filesystem UUID as the original); run `cleanup-restored-ebs-volume.sh` first.
+- Delete the restored volume with `cleanup-restored-ebs-volume.sh` as soon as the restore evidence is saved; keep the snapshot until Noreen confirms evidence collection is complete (`aws-teardown.sh` removes it).
+- After the S3 tests' output is saved, run `bash scripts/aws/storage/cleanup-s3-test-objects.sh` to remove every version under `reports/test/`.
 - Any cleanup must be coordinated with the AWS operator.

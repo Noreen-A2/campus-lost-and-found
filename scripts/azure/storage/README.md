@@ -39,16 +39,22 @@ AZ_SAS_MINUTES=2
 | 5 | Operator | `bash scripts/azure/storage/02-snapshot-data-disk.sh` | Incremental snapshot `snap-clf-data-<yyyymmddhhmm>`, complete and encrypted |
 | 6 | Operator | `bash scripts/azure/storage/03-restore-data-disk.sh` | New disk `disk-clf-data-restored` from the snapshot, attached at LUN 1; original untouched |
 | 7 | VM | `sudo bash mount-restored-data-disk.sh 1` | Restored disk mounted read-only at `/mnt/data-restore`; `PASS: marker matches the live disk.` |
+| 7b | VM | `sudo bash verify-restored-postgres.sh` | PostgreSQL 16 starts on a copy of the restored data (crash recovery shown) and the `reports` table is readable; `RESULT: PASS` |
+| 7c | VM, then operator | `sudo umount /mnt/data-restore`, then `bash scripts/azure/storage/07-cleanup-restored-disk.sh --unmounted` | Restored disk detached and deleted **before any reboot**; original disk and snapshot untouched |
 | 8 | Operator | `bash scripts/azure/storage/04-create-storage-account.sh` | HTTPS-only, TLS 1.2, no public blob access, versioning, 30-day version expiry, private container |
 | 9 | Operator | `bash scripts/azure/storage/05-test-blob-sas.sh` | Same-key versions; anonymous refused; read-only SAS works; HTTP refused; SAS expires (403) |
 | 10 | Operator | `bash scripts/azure/storage/06-assign-rbac.sh` | VM managed identity has **only** Storage Blob Data Contributor on the container |
 | 11 | VM | `bash test-rbac-on-vm.sh <storage-account> lostfound-photos` | Identity can write, read and list in the container; listing or creating containers is denied (403) |
 
-To copy the VM-side scripts: `scp scripts/azure/storage/{mount-data-disk,mount-restored-data-disk,test-rbac-on-vm}.sh azureuser@<vm-ip>:~`
+To copy the VM-side scripts (the PostgreSQL check is shared with AWS):
 
-Steps 2, 7 and 11 run on the VM and need no `infra.env`. Step 11 uses only `curl` and `python3` (already on Ubuntu 24.04), with no Azure CLI and no keys.
+```bash
+scp scripts/azure/storage/{mount-data-disk,mount-restored-data-disk,test-rbac-on-vm}.sh scripts/aws/storage/verify-restored-postgres.sh azureuser@<vm-ip>:~
+```
 
-After the evidence is captured: `sudo umount /mnt/data-restore`. Do not detach or delete anything yourself. `az group delete` (Maryam's `azure-teardown.sh`) removes every resource in `rg-clf-bonus` at the end.
+Steps 2, 7, 7b and 11 run on the VM and need no `infra.env`. Step 11 uses only `curl` and `python3` (already on Ubuntu 24.04), with no Azure CLI and no keys.
+
+Step 7c is the only manual cleanup. Do not detach or delete anything else yourself. `az group delete` (Maryam's `azure-teardown.sh`) removes every resource in `rg-clf-bonus` at the end.
 
 ## Evidence checklist (`docs/evidence/azure/`)
 
@@ -56,6 +62,8 @@ After the evidence is captured: `sudo umount /mnt/data-restore`. Do not detach o
 - [ ] `findmnt /mnt/data` before and after reboot, `grep /mnt/data /etc/fstab`
 - [ ] Snapshot table (incremental, `Succeeded`, encrypted) and restored disk at LUN 1
 - [ ] `mount-restored-data-disk.sh` output with the matching marker
+- [ ] `verify-restored-postgres.sh` output (recovery log lines, report count, `RESULT: PASS`)
+- [ ] `07-cleanup-restored-disk.sh` output
 - [ ] `04-create-storage-account.sh` final table and `05-test-blob-sas.sh` output (SAS signature is already redacted)
 - [ ] `06-assign-rbac.sh` role assignment table (container scope only)
 - [ ] `test-rbac-on-vm.sh` output with the two `403` denials
@@ -64,6 +72,7 @@ After the evidence is captured: `sudo umount /mnt/data-restore`. Do not detach o
 ## Points to know before running
 
 - **Encryption.** Managed disks, snapshots and storage accounts are always encrypted at rest with Microsoft-managed keys. The scripts check this but cannot turn it off. On AWS the same thing needed an explicit `--encrypted` flag.
+- **Never reboot with the restored disk attached.** It is a copy, so its filesystem has the same UUID as `disk-clf-data`, and the `/etc/fstab` entry could mount the copy at `/mnt/data` at boot. Run step 7c first. It also stops the restored disk's cost.
 - **Device names.** Azure exposes data disks by LUN under `/dev/disk/azure/...`. The mount scripts use that, never `/dev/sdc`, because `sdX` letters can change between boots.
 - **`/mnt` is often the temporary disk.** On sizes with a local temp disk (e.g. `Standard_B1s`), Ubuntu mounts it at `/mnt`, and it is wiped when the VM is deallocated. `/mnt/data` is mounted on top of it from the Managed Disk, so the data is safe, but always confirm with `findmnt /mnt/data` that the Managed Disk is mounted before starting PostgreSQL.
 - **SAS versus key.** `05-test-blob-sas.sh` reads the account key only inside the script (never printed) to sign a *service SAS*, the same kind Hana's `AzureBlobStorage` adapter makes from the connection string. `06-assign-rbac.sh` sets up the keyless alternative (managed identity + RBAC). See `docs/iam/azure-rbac.md`.

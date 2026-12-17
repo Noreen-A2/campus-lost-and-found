@@ -93,5 +93,6 @@ Not granted to the app on purpose: bucket configuration (`s3:PutBucket*`), versi
 | `iam:CreateUser` denied | `scripts/aws/storage/test-denied-iam.sh` | Operator machine | `PASS: iam:CreateUser was denied as expected.` + redacted `AccessDenied` |
 | EBS create, attach, snapshot | `create-ebs-volume.sh`, `create-ebs-snapshot.sh`, `restore-ebs-snapshot.sh` | Operator machine | Volume and snapshot `Encrypted: true`; restore result or exact block error recorded |
 | S3 bucket actions | `create-s3-bucket.sh`, `test-s3-versioning.sh`, `test-presigned-url.sh`, `test-s3-security.sh` | Operator machine | All `PASS` lines |
+| S3 test cleanup | `cleanup-s3-test-objects.sh` (after evidence is saved) | Operator machine | Nothing left under `reports/test/` |
 
 When a row is verified, replace `To be verified` in sections 2–5 with `Allowed` or `Denied` and link the redacted log in `docs/evidence/aws/` (for example `docs/evidence/aws/7-denied-iam-20261220.txt`).
