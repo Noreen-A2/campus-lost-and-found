@@ -65,7 +65,7 @@ AWS Security Groups are associated with network interfaces/instances, while Azur
 
 The AWS boundary script checks VPC/subnet CIDRs, public/private routing, web security-group rules, instance metadata settings and root-volume encryption. It also performs external connectivity probes: HTTP and administrator SSH should succeed; PostgreSQL 5432, an unlisted port and SSH from a separate non-admin probe host should fail. The script checks host listening sockets to confirm 5432 is not published.
 
-The Azure verification script prints the active subscription, VM state and public/private IPs, VNet/subnet configuration and NSG rules. The operator must inspect that SSH source is exactly the current `/32`, then test the deployed application from a browser.
+The Azure verification script asserts the VM is running with a public IP, expected size and region, both VNet subnet CIDRs, the expected NSG association, and HTTP/HTTPS plus administrator-only SSH rules. The operator must still test the deployed application from a browser.
 
 **Evidence to add after execution:** redacted AWS CLI outputs and probe results; Azure CLI outputs and NSG rule listing; browser screenshot; no secrets or tokens in evidence.
 
