@@ -32,12 +32,6 @@ Set these local, untracked infra.env values before running it:
 
 The non-admin host must have nc installed. If it cannot be reached or does not have nc, the script reports a failure rather than treating a connection/setup error as proof that SSH is blocked. The workstation running the script must have aws, curl, nc and ssh installed. Capture the full PASS/FAIL output as redacted evidence.
 
-## MCP HTTPS (#33)
-
-update-sg-mcp-https.sh reconciles a dedicated MCP security group to TCP 443 public and TCP 22 from ADMIN_CIDR, then attaches only this SG to INSTANCE_ID. This removes the web SG and port 80 from that instance. Run only during the agreed MCP deployment window with Noreen; it changes the instance's attached security groups. Ali owns Caddy and Maryam owns DuckDNS IP refresh. This script does not register the DuckDNS name or deploy Caddy.
-
-Before the HTTPS phase, register the free DuckDNS subdomain in the operator's DuckDNS account and place the domain/token only in local untracked infra.env. Never commit the token or include it in evidence.
-
 ## Ownership boundary
 
 Nour owns data-volume creation, filesystem setup, mounting, snapshots and restore. This branch does not modify Nour's scripts/setup-data-volume.sh.
