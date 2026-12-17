@@ -1,0 +1,46 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowListingRequiredProjectPrefixes",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::clf-lab-photos-ACCOUNT_ID",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "reports/*",
+            "backups/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "AllowRequiredProjectObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::clf-lab-photos-ACCOUNT_ID/reports/*",
+        "arn:aws:s3:::clf-lab-photos-ACCOUNT_ID/backups/*"
+      ]
+    },
+    {
+      "Sid": "DenyInsecureTransport",
+      "Effect": "Deny",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::clf-lab-photos-ACCOUNT_ID",
+        "arn:aws:s3:::clf-lab-photos-ACCOUNT_ID/*"
+      ],
+      "Condition": {
+        "Bool": {
+          "aws:SecureTransport": "false"
+        }
+      }
+    }
+  ]
+}
