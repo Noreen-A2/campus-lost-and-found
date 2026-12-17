@@ -31,7 +31,7 @@ class ReportCreatePayload(BaseModel):
     contact_note: Optional[str] = Field(default=None, max_length=200)
 
 
-def _serialize_report(report: Report, *, redact_contact: bool) -> Dict[str, Any]:
+def _serialize_report(report: Report, *, redact_sensitive: bool) -> Dict[str, Any]:
     payload: Dict[str, Any] = {
         "id": report.id,
         "report_type": report.report_type,
@@ -40,13 +40,13 @@ def _serialize_report(report: Report, *, redact_contact: bool) -> Dict[str, Any]
         "campus_location": report.campus_location,
         "item_date": report.item_date.isoformat(),
         "status": report.status,
-        "owner_id": report.owner_id,
         "has_photo": bool(report.photo_s3_key),
         "photo_url": f"/reports/{report.id}/photo" if report.photo_s3_key else None,
         "created_at": report.created_at.isoformat() if report.created_at else None,
         "updated_at": report.updated_at.isoformat() if report.updated_at else None,
     }
-    if not redact_contact:
+    if not redact_sensitive:
+        payload["owner_id"] = report.owner_id
         payload["contact_note"] = report.contact_note
     return payload
 
@@ -75,7 +75,7 @@ def api_list_reports(
         status=status_filter,
     )
     return [
-        _serialize_report(report, redact_contact=principal.is_readonly)
+        _serialize_report(report, redact_sensitive=principal.is_readonly)
         for report in reports
     ]
 
@@ -90,7 +90,7 @@ def api_get_report(
         report = get_report(db, report_id)
     except ReportNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    return _serialize_report(report, redact_contact=principal.is_readonly)
+    return _serialize_report(report, redact_sensitive=principal.is_readonly)
 
 
 @router.post("/reports", status_code=status.HTTP_201_CREATED)
@@ -116,7 +116,7 @@ def api_create_report(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(exc),
         ) from exc
-    return _serialize_report(report, redact_contact=False)
+    return _serialize_report(report, redact_sensitive=False)
 
 
 @router.post("/reports/{report_id}/claim")
@@ -137,4 +137,4 @@ def api_claim_report(
         )
 
     updated = claim_report(db, report_id, bypass_code_check=True)
-    return _serialize_report(updated, redact_contact=False)
+    return _serialize_report(updated, redact_sensitive=False)

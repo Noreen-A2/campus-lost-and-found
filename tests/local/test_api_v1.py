@@ -25,6 +25,7 @@ def _auth(token: str) -> dict[str, str]:
 
 @pytest.fixture
 def api_client(monkeypatch, tmp_path):
+    monkeypatch.setenv("MCP_ENABLED", "true")
     monkeypatch.setenv("API_TOKENS_JSON", json.dumps(TEST_TOKENS))
     get_settings.cache_clear()
 
@@ -35,6 +36,19 @@ def api_client(monkeypatch, tmp_path):
         yield client
     app.dependency_overrides.clear()
     get_settings.cache_clear()
+
+
+def test_api_v1_not_mounted_when_mcp_disabled(monkeypatch):
+    monkeypatch.setenv("MCP_ENABLED", "false")
+    monkeypatch.setenv("API_TOKENS_JSON", json.dumps(TEST_TOKENS))
+    get_settings.cache_clear()
+    try:
+        app = create_app()
+        with TestClient(app) as client:
+            res = client.get("/api/v1/reports", headers=_auth("tok-student-a-test"))
+            assert res.status_code == 404
+    finally:
+        get_settings.cache_clear()
 
 
 def test_t1_missing_invalid_non_ascii_and_malformed_tokens_return_401(api_client, monkeypatch):
@@ -133,7 +147,7 @@ def test_t2_role_scopes_and_cross_user_ownership(api_client):
     assert api_client.post(f"/api/v1/reports/{web_id}/claim", headers=_auth("tok-coordinator-test")).status_code == 200
 
 
-def test_t3_readonly_redacts_contact_note_while_other_roles_see_it(api_client):
+def test_t3_readonly_redacts_contact_note_and_owner_id_while_other_roles_see_them(api_client):
     created = api_client.post(
         "/api/v1/reports",
         headers=_auth("tok-student-a-test"),
@@ -149,11 +163,13 @@ def test_t3_readonly_redacts_contact_note_while_other_roles_see_it(api_client):
     assert created.status_code == 201
     report_id = created.json()["id"]
 
-    # readonly detail & list omit contact_note completely
+    # readonly detail & list omit both contact_note and owner_id completely
     ro_detail = api_client.get(f"/api/v1/reports/{report_id}", headers=_auth("tok-readonly-test"))
     assert ro_detail.status_code == 200
     assert "contact_note" not in ro_detail.text
     assert "synthetic-contact-999" not in ro_detail.text
+    assert "owner_id" not in ro_detail.text
+    assert "student_a" not in ro_detail.text
     assert "edit_code_hash" not in ro_detail.text
 
     ro_list = api_client.get(
@@ -164,12 +180,15 @@ def test_t3_readonly_redacts_contact_note_while_other_roles_see_it(api_client):
     assert len(ro_list.json()) >= 1
     assert "contact_note" not in ro_list.text
     assert "synthetic-contact-999" not in ro_list.text
+    assert "owner_id" not in ro_list.text
+    assert "student_a" not in ro_list.text
 
-    # student_a, student_b, and coordinator see contact_note
+    # student_a, student_b, and coordinator see both contact_note and owner_id
     for token in ("tok-student-a-test", "tok-student-b-test", "tok-coordinator-test"):
         detail = api_client.get(f"/api/v1/reports/{report_id}", headers=_auth(token))
         assert detail.status_code == 200
         assert detail.json()["contact_note"] == "synthetic-contact-999"
+        assert detail.json()["owner_id"] == "student_a"
 
 
 def test_t4_server_side_validation_and_not_found(api_client):

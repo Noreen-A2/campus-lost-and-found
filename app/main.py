@@ -35,9 +35,10 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(pages.router)
-    app.include_router(api.router)
 
     if settings.mcp_enabled:
+        app.include_router(api.router)
+
         agent_module = "app.routes.agent"  # Implemented by Maryam in #37
         try:
             agent = importlib.import_module(agent_module)
