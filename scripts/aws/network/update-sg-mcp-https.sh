@@ -13,7 +13,6 @@ if [[ "$OLD" != '[]' && "$OLD" != 'null' ]]; then aws ec2 revoke-security-group-
 aws ec2 authorize-security-group-ingress --region "$AWS_REGION" --group-id "$SG_ID" --protocol tcp --port 443 --cidr 0.0.0.0/0
 aws ec2 authorize-security-group-ingress --region "$AWS_REGION" --group-id "$SG_ID" --protocol tcp --port 22 --cidr "$ADMIN_CIDR"
 # Attach HTTPS SG and detach old web SG so TCP/80 is no longer open on the MCP instance.
-CURRENT=$(aws ec2 describe-instances --region "$AWS_REGION" --instance-ids "$INSTANCE_ID" --query 'Reservations[0].Instances[0].SecurityGroups[].GroupId' --output text)
 aws ec2 modify-instance-attribute --region "$AWS_REGION" --instance-id "$INSTANCE_ID" --groups "$SG_ID"
 # Confirm exact SG attachment and exact inbound ports.
 ATTACHED=$(aws ec2 describe-instances --region "$AWS_REGION" --instance-ids "$INSTANCE_ID" --query 'Reservations[0].Instances[0].SecurityGroups[].GroupId' --output text)
