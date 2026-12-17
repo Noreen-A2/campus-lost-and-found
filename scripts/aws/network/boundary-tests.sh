@@ -1,23 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"; REPO_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd)"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd)"
 [[ -f "$REPO_ROOT/infra.env" ]] && { set -a; source "$REPO_ROOT/infra.env"; set +a; }
-for v in VPC_ID PUBLIC_SUBNET_ID PRIVATE_SUBNET_ID IGW_ID SG_ID INSTANCE_ID ADMIN_CIDR; do [[ -n "${!v:-}" ]] || { echo "Set $v" >&2; exit 1; }; done
-AWS_REGION="${AWS_REGION:-us-east-1}"; fail=0; pass(){ echo "PASS: $1"; }; bad(){ echo "FAIL: $1" >&2; fail=1; }
-[[ $(aws ec2 describe-vpcs --region "$AWS_REGION" --vpc-ids "$VPC_ID" --query 'Vpcs[0].CidrBlock' --output text) == 10.0.0.0/16 ]] && pass VPC || bad VPC
-[[ $(aws ec2 describe-subnets --region "$AWS_REGION" --subnet-ids "$PUBLIC_SUBNET_ID" --query 'Subnets[0].CidrBlock' --output text) == 10.0.1.0/24 ]] && pass public-subnet || bad public-subnet
-[[ $(aws ec2 describe-subnets --region "$AWS_REGION" --subnet-ids "$PRIVATE_SUBNET_ID" --query 'Subnets[0].CidrBlock' --output text) == 10.0.2.0/24 ]] && pass private-subnet || bad private-subnet
-PUB_RTB=$(aws ec2 describe-route-tables --region "$AWS_REGION" --filters "Name=association.subnet-id,Values=$PUBLIC_SUBNET_ID" --query 'RouteTables[0].RouteTableId' --output text)
-PRI_RTB=$(aws ec2 describe-route-tables --region "$AWS_REGION" --filters "Name=association.subnet-id,Values=$PRIVATE_SUBNET_ID" --query 'RouteTables[0].RouteTableId' --output text)
-PUB_ROUTE=$(aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$PUB_RTB" --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'].GatewayId | [0]" --output text)
-PRI_ROUTE=$(aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$PRI_RTB" --query "RouteTables[0].Routes[?DestinationCidrBlock=='0.0.0.0/0'].GatewayId | [0]" --output text)
-[[ "$PUB_ROUTE" == "$IGW_ID" ]] && pass public-route || bad public-route
-[[ "$PRI_ROUTE" == None || -z "$PRI_ROUTE" ]] && pass private-no-default-route || bad private-route
-RULES=$(aws ec2 describe-security-groups --region "$AWS_REGION" --group-ids "$SG_ID" --query 'SecurityGroups[0].IpPermissions' --output json)
-python3 -c 'import json,sys; r=json.loads(sys.argv[1]); a=sys.argv[2]; p={(x.get("FromPort"),x.get("ToPort")) for x in r if x.get("IpProtocol")=="tcp"}; ssh=[x for x in r if x.get("FromPort")==22]; assert (80,80) in p and (443,443) not in p and (22,22) in p; assert len(ssh)==1 and [z.get("CidrIp") for z in ssh[0].get("IpRanges",[])]==[a]' "$RULES" "$ADMIN_CIDR" && pass web-sg-policy || bad web-sg-policy
-INFO=$(aws ec2 describe-instances --region "$AWS_REGION" --instance-ids "$INSTANCE_ID" --query 'Reservations[0].Instances[0]' --output json)
-python3 -c 'import json,sys; x=json.loads(sys.argv[1]); assert x["InstanceType"]=="t3.micro" and x["Placement"]["AvailabilityZone"]=="us-east-1a"; assert x["MetadataOptions"]["HttpTokens"]=="required" and x["MetadataOptions"]["HttpPutResponseHopLimit"]==2; assert x["IamInstanceProfile"]["Arn"].endswith("/LabInstanceProfile")' "$INFO" && pass ec2-config || bad ec2-config
-VOL=$(aws ec2 describe-instances --region "$AWS_REGION" --instance-ids "$INSTANCE_ID" --query "Reservations[0].Instances[0].BlockDeviceMappings[?DeviceName=='/dev/sda1' || DeviceName=='/dev/xvda'].Ebs.VolumeId | [0]" --output text)
-[[ $(aws ec2 describe-volumes --region "$AWS_REGION" --volume-ids "$VOL" --query 'Volumes[0].[Size,VolumeType,Encrypted]' --output text) == $'16\tgp3\tTrue' ]] && pass root-volume || bad root-volume
-echo "Read-only control-plane checks only; external reachability requires separate approved tests."
+for v in INSTANCE_ID ADMIN_CIDR; do [[ -n "${!v:-}" ]] || { echo "Set $v in infra.env" >&2; exit 2; }; done
+: "${SSH_KEY_PATH:?Set SSH_KEY_PATH to the admin private key path}"
+: "${NON_ADMIN_PROBE_HOST:?Set NON_ADMIN_PROBE_HOST to a separate non-admin test host}"
+: "${NON_ADMIN_PROBE_USER:?Set NON_ADMIN_PROBE_USER}"
+AWS_REGION="${AWS_REGION:-us-east-1}"; SSH_USER="${SSH_USER:-ubuntu}"
+SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new -i "$SSH_KEY_PATH")
+fail=0
+pass(){ printf 'PASS: %s\n' "$1"; }
+bad(){ printf 'FAIL: %s\n' "$1" >&2; fail=1; }
+expect_closed(){ local label="$1" host="$2" port="$3"; if nc -z -w 4 "$host" "$port" >/dev/null 2>&1; then bad "$label (unexpectedly reachable)"; else pass "$label (blocked)"; fi; }
+PUBLIC_IP=$(aws ec2 describe-instances --region "$AWS_REGION" --instance-ids "$INSTANCE_ID" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
+[[ -n "$PUBLIC_IP" && "$PUBLIC_IP" != None ]] || { echo "Instance has no public IPv4 address" >&2; exit 2; }
+if curl --fail --silent --show-error --max-time 8 "http://$PUBLIC_IP/" >/dev/null 2>&1; then pass "HTTP/80 from admin workstation"; else bad "HTTP/80 from admin workstation"; fi
+if ssh "${SSH_OPTS[@]}" "$SSH_USER@$PUBLIC_IP" 'true' >/dev/null 2>&1; then pass "SSH/22 from admin workstation"; else bad "SSH/22 from admin workstation"; fi
+expect_closed "external PostgreSQL/5432" "$PUBLIC_IP" 5432
+expect_closed "unlisted TCP/2222" "$PUBLIC_IP" 2222
+if ssh "${SSH_OPTS[@]}" "$NON_ADMIN_PROBE_USER@$NON_ADMIN_PROBE_HOST" "nc -z -w 4 '$PUBLIC_IP' 22" >/dev/null 2>&1; then
+  bad "SSH/22 from non-admin probe host (unexpectedly reachable)"
+else
+  pass "SSH/22 from non-admin probe host (blocked)"
+fi
+if ssh "${SSH_OPTS[@]}" "$SSH_USER@$PUBLIC_IP" "sudo ss -tlnp | awk 'NR>1 {print \$4}' | grep -Eq '(^|:)5432$'"; then
+  bad "host has no published/listening TCP/5432 socket"
+else
+  pass "host has no published/listening TCP/5432 socket"
+fi
+echo "Boundary checks complete; one blocked SSH probe originates from the configured separate host."
 [[ "$fail" -eq 0 ]]
