@@ -62,7 +62,7 @@ Pass: `/health` is 200, only the app publishes a port, and no `mcp` or `caddy` c
 | `.env` / `infra.env` / keys tracked | None |
 | Emails or phone numbers in files | None |
 | Student IDs | Only in the `README.md` team roster (expected) |
-| Author emails in commit metadata | Personal/university addresses present (info only; see `mcp-security-audit.md` F4) |
+| Author emails in commit metadata | Personal/university addresses present (info only: normal Git metadata, not a file leak; the team can use the GitHub `noreply` address for future commits) |
 | Standalone `docker compose up` | **Blocked:** `compose.yaml` and `Dockerfile` are not on any branch yet (Ali, #13/#14) |
 | Screenshots and videos | **Pending:** none committed yet |
 
