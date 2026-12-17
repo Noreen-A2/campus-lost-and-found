@@ -37,10 +37,18 @@ else
   PROBE_PUBLIC_IP=$(ssh "${PROBE_SSH_OPTS[@]}" "$PROBE_TARGET" 'curl -fsS --max-time 8 https://checkip.amazonaws.com' | tr -d '[:space:]')
   if [[ "$PROBE_PUBLIC_IP/32" != "$NON_ADMIN_PROBE_CIDR" ]]; then
     bad "probe host public IP $PROBE_PUBLIC_IP does not match NON_ADMIN_PROBE_CIDR=$NON_ADMIN_PROBE_CIDR"
-  elif ssh "${PROBE_SSH_OPTS[@]}" "$PROBE_TARGET" "nc -z -w 4 '$PUBLIC_IP' 22" >/dev/null 2>&1; then
-    bad "SSH/22 from non-admin probe host (unexpectedly reachable)"
   else
-    pass "SSH/22 from non-admin probe host (blocked)"
+    set +e
+    ssh "${PROBE_SSH_OPTS[@]}" "$PROBE_TARGET" "nc -z -w 4 '$PUBLIC_IP' 22" >/dev/null 2>&1
+    probe_rc=$?
+    set -e
+    if [[ "$probe_rc" -eq 0 ]]; then
+      bad "SSH/22 from non-admin probe host (unexpectedly reachable)"
+    elif [[ "$probe_rc" -eq 1 ]]; then
+      pass "SSH/22 from non-admin probe host (blocked)"
+    else
+      bad "non-admin SSH probe failed with status $probe_rc (not proof of a blocked port)"
+    fi
   fi
 fi
 if [[ "$ADMIN_SSH_OK" -eq 1 ]]; then
