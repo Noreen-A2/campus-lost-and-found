@@ -34,8 +34,9 @@ PROBE_TARGET="$NON_ADMIN_PROBE_USER@$NON_ADMIN_PROBE_HOST"
 if ! ssh "${PROBE_SSH_OPTS[@]}" "$PROBE_TARGET" "command -v nc >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 && nc -z -w 4 '$PUBLIC_IP' 80" >/dev/null 2>&1; then
   bad "non-admin probe host is not reachable or lacks nc/curl"
 else
-  PROBE_PUBLIC_IP=$(ssh "${PROBE_SSH_OPTS[@]}" "$PROBE_TARGET" 'curl -fsS --max-time 8 https://checkip.amazonaws.com' | tr -d '[:space:]')
-  if [[ "$PROBE_PUBLIC_IP/32" != "$NON_ADMIN_PROBE_CIDR" ]]; then
+  if ! PROBE_PUBLIC_IP=$(ssh "${PROBE_SSH_OPTS[@]}" "$PROBE_TARGET" 'curl -fsS --max-time 8 https://checkip.amazonaws.com' | tr -d '[:space:]'); then
+    bad "could not determine the non-admin probe host's public IP"
+  elif [[ "$PROBE_PUBLIC_IP/32" != "$NON_ADMIN_PROBE_CIDR" ]]; then
     bad "probe host public IP $PROBE_PUBLIC_IP does not match NON_ADMIN_PROBE_CIDR=$NON_ADMIN_PROBE_CIDR"
   else
     set +e
