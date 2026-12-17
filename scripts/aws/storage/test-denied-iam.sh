@@ -1,6 +1,5 @@
-
 #!/usr/bin/env bash
-set -u
+set -euo pipefail
 
 # Test whether the current AWS identity is denied permission
 # to create IAM users. Sensitive account IDs are redacted in the output.

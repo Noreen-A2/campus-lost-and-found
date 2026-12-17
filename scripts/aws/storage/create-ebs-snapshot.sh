@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
@@ -37,6 +36,8 @@ fi
 
 echo "Checking EBS volume: $DATA_VOLUME_ID"
 
+# Backticks below are JMESPath literals, not shell expansions.
+# shellcheck disable=SC2016
 VOLUME_INFO="$(aws ec2 describe-volumes \
   --region "$AWS_REGION" \
   --volume-ids "$DATA_VOLUME_ID" \

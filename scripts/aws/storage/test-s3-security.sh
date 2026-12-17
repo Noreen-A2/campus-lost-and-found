@@ -10,6 +10,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
     exit 1
 fi
 
+# shellcheck disable=SC1090
 source "$ENV_FILE"
 
 REGION="${AWS_REGION:-us-east-1}"
@@ -60,15 +61,39 @@ fi
 
 echo "Checking TLS-only bucket policy..."
 
-HTTP_STATUS=$(curl -sS --max-time 15 \
+# An anonymous http:// request is denied even without the TLS-only policy,
+# so it proves nothing. Use the SAME signed (presigned) request over both
+# schemes instead: SigV4 does not sign the scheme, so the only reason the
+# http:// copy can fail is the aws:SecureTransport=false deny statement.
+SIGNED_URL=$(aws s3 presign "s3://$BUCKET/$TEST_KEY" \
+    --expires-in 120 \
+    --region "$REGION")
+
+HTTPS_STATUS=$(curl -sS --max-time 15 \
     -o /dev/null \
     -w "%{http_code}" \
-    "http://${BUCKET}.s3.${REGION}.amazonaws.com/${TEST_KEY}" || true)
+    "$SIGNED_URL" || true)
 
-if [[ "$HTTP_STATUS" == "403" ]]; then
-    echo "PASS: Non-TLS request is denied (HTTP 403)."
+if [[ "$HTTPS_STATUS" != "200" ]]; then
+    echo "FAIL: Signed HTTPS request should succeed. HTTP status: $HTTPS_STATUS"
+    exit 1
+fi
+
+echo "PASS: Signed HTTPS request is allowed (HTTP 200)."
+
+INSECURE_URL="http://${SIGNED_URL#https://}"
+INSECURE_BODY="$TEMP_DIR/insecure-response.xml"
+
+HTTP_STATUS=$(curl -sS --max-time 15 \
+    -o "$INSECURE_BODY" \
+    -w "%{http_code}" \
+    "$INSECURE_URL" || true)
+
+if [[ "$HTTP_STATUS" == "403" ]] && grep -q "AccessDenied" "$INSECURE_BODY"; then
+    echo "PASS: The same signed request over plain HTTP is denied (HTTP 403 AccessDenied)."
 else
-    echo "FAIL: Expected non-TLS request to be denied. HTTP status: $HTTP_STATUS"
+    echo "FAIL: Expected the signed HTTP request to be denied by the TLS-only policy."
+    echo "HTTP status: $HTTP_STATUS"
     exit 1
 fi
 
