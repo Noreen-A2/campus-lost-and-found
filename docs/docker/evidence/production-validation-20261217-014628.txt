@@ -1,0 +1,3 @@
+Local configuration check only | 2026-12-17T01:46:28
+PASS Compose | only Caddy publishes 443 | EBS path configured
+PASS Caddy configuration | DNS and public TLS not tested
