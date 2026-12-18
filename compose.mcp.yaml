@@ -1,85 +1,12 @@
-# AI Agent & MCP bonus overlay. Use it on top of the core file:
-#   docker compose -f compose.yaml -f compose.mcp.yaml up -d --build
-# Production (EC2, DuckDNS, port 443) adds compose.production.yaml as a third file.
-services:
-  app:
-    # Behind Caddy: stop publishing host port 80.
-    ports: !reset []
-    expose:
-      - "8000"
-
-    environment:
-      MCP_ENABLED: "true"
-      MCP_SERVER_URL: http://mcp:8001/mcp
-      APP_INTERNAL_URL: http://app:8000
-      API_TOKENS_JSON: ${API_TOKENS_JSON:?Missing API tokens}
-
-    networks:
-      - backend
-      - mcp_network
-
-  mcp:
-    build: ./mcp_server
-    image: campus-mcp:local
-
-    expose:
-      - "8001"
-
-    environment:
-      APP_INTERNAL_URL: http://app:8000
-      API_TOKENS_JSON: ${API_TOKENS_JSON:?Missing API tokens}
-
-    depends_on:
-      app:
-        condition: service_healthy
-
-    restart: unless-stopped
-    mem_limit: 128m
-    cpus: 0.50
-
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=3).close()"
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-
-    networks:
-      - mcp_network
-
-  caddy:
-    build: ./caddy
-    image: campus-caddy:local
-
-    ports:
-      - "127.0.0.1:443:443"
-
-    volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-
-    depends_on:
-      app:
-        condition: service_healthy
-      mcp:
-        condition: service_healthy
-
-    restart: unless-stopped
-    mem_limit: 64m
-    cpus: 0.25
-
-    networks:
-      - mcp_network
-
-networks:
-  mcp_network:
-    driver: bridge
-
-volumes:
-  caddy_data:
-  caddy_config:
+# PLACEHOLDER: owned by Ali (feat/mcp-agent, milestone M6).
+# Overlay for the AI Agent & MCP bonus. The core stack must keep working with
+# plain `docker compose up` (compose.yaml only, MCP_ENABLED=false).
+#
+# Planned usage:
+#   docker compose -f compose.yaml -f compose.mcp.yaml up -d
+#
+# Planned services:
+#   mcp:   built from mcp_server/Dockerfile, non-root, internal port 8001, not published
+#   caddy: HTTPS reverse proxy on 443 (DuckDNS DNS-01), routes / -> app:8000 and /mcp -> mcp:8001
+#   app:   override to stop publishing host port 80 and set MCP_ENABLED=true
+# All services need memory limits so the full stack fits 1 GiB RAM.
