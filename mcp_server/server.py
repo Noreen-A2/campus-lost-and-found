@@ -3,7 +3,8 @@ import logging
 import httpx
 import uvicorn
 
-from typing import Literal
+from datetime import date
+from typing import Literal, Optional
 from mcp.server.fastmcp import FastMCP, Context
 from auth import BearerAuthMiddleware
 
@@ -95,7 +96,7 @@ async def search_reports(
         "search_reports",
         "GET",
         "/reports",
-        params={"keyword": keyword}
+        params={"q": keyword}
     )
 
 
@@ -118,18 +119,27 @@ async def get_report_details(
 async def create_report(
     title: str,
     description: str,
-    location: str,
+    campus_location: str,
+    item_date: date,
     report_type: Literal["lost", "found"],
-    ctx: Context
+    ctx: Context,
+    contact_note: Optional[str] = None
 ) -> dict:
-    """Create a new lost or found report."""
+    """Create a new lost or found report.
+
+    item_date is the date the item was lost or found (YYYY-MM-DD).
+    """
 
     data = {
         "title": title,
         "description": description,
-        "location": location,
+        "campus_location": campus_location,
+        "item_date": item_date.isoformat(),
         "report_type": report_type
     }
+
+    if contact_note:
+        data["contact_note"] = contact_note
 
     return await api_request(
         ctx,
@@ -150,7 +160,7 @@ async def mark_report_claimed(
     return await api_request(
         ctx,
         "mark_report_claimed",
-        "PATCH",
+        "POST",
         f"/reports/{report_id}/claim"
     )
 

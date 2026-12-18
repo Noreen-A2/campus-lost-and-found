@@ -2,7 +2,7 @@
 
 Campus Lost and Found | CSE363 | Ali Hassan Hezema (23101422) | 16–17 December 2026
 
-**Scope.** Windows Docker Desktop, Linux containers, temporary FastAPI application, PostgreSQL 16 Alpine and an in-memory mock API. Results below summarize local terminal runs and saved evidence. No live cloud or final application result is claimed.
+**Scope.** Windows Docker Desktop, Linux containers, temporary FastAPI application, PostgreSQL 16 Alpine and an in-memory mock API. Results below summarize local terminal runs and saved evidence. The MCP server was later aligned with the application's /api/v1 (see the contract check below). No live cloud or final application result is claimed.
 
 ## Local evidence
 
@@ -34,6 +34,10 @@ Campus Lost and Found | CSE363 | Ali Hassan Hezema (23101422) | 16–17 December
 | Total | 148.14 | 832 | Single local sample |
 
 This sample cannot predict peak EC2 usage. The final four-service configuration was tested for unauthenticated HTTPS routing. Successful tool calls were observed before adding Caddy.
+
+### Contract check against the application API
+
+After integration, the four tools were called through the MCP server against the application's /api/v1 (feat/mcp-agent) running locally with MCP_ENABLED=true: reads returned 200, a student create returned 201, readonly writes and cross-user claims returned 403, a missing report returned 404, and missing or invalid tokens returned 401. Logs showed tool, caller role and status without tokens. This was not run in Docker.
 
 ## Remaining acceptance checks
 

@@ -1,57 +1,22 @@
+# AI Agent & MCP bonus overlay. Use it on top of the core file:
+#   docker compose -f compose.yaml -f compose.mcp.yaml up -d --build
+# Production (EC2, DuckDNS, port 443) adds compose.production.yaml as a third file.
 services:
   app:
-    build: .
-    image: campus-app:local
-
+    # Behind Caddy: stop publishing host port 80.
+    ports: !reset []
     expose:
       - "8000"
 
     environment:
-      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}"
+      MCP_ENABLED: "true"
+      MCP_SERVER_URL: http://mcp:8001/mcp
+      APP_INTERNAL_URL: http://app:8000
       API_TOKENS_JSON: ${API_TOKENS_JSON:?Missing API tokens}
-
-    depends_on:
-      db:
-        condition: service_healthy
-
-    restart: unless-stopped
-    mem_limit: 256m
-    cpus: 0.75
-
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
 
     networks:
       - backend
       - mcp_network
-
-  db:
-    image: postgres:16-alpine
-
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-
-    volumes:
-      - ${POSTGRES_DATA_PATH}:/var/lib/postgresql/data
-
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-    restart: unless-stopped
-    mem_limit: 384m
-    cpus: 0.75
-
-    networks:
-      - backend
 
   mcp:
     build: ./mcp_server
@@ -112,9 +77,6 @@ services:
       - mcp_network
 
 networks:
-  backend:
-    driver: bridge
-
   mcp_network:
     driver: bridge
 
