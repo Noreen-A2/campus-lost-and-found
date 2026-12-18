@@ -45,7 +45,7 @@ SEED_ID="$REPORT_ID"; info "seeded report id=$SEED_ID"
 
 step "4. kill the APP container only"
 R0="$(restarts_of app)"; APP_KILL_ISO="$(iso)"; APP_KILL_EPOCH="$(date +%s)"
-docker kill "$(cid app)" >/dev/null
+sudo kill -9 "$(docker inspect -f '{{.State.Pid}}' "$(cid app)")"
 info "app killed at $APP_KILL_ISO (RestartCount before: $R0)"
 
 step "5-6. wait for automatic restart and /health 200"
@@ -55,7 +55,7 @@ APP_UP_ISO="$(iso)"
 
 step "7. kill the DB container only"
 R1="$(restarts_of db)"; DB_KILL_ISO="$(iso)"; DB_KILL_EPOCH="$(date +%s)"
-docker kill "$(cid db)" >/dev/null
+sudo kill -9 "$(docker inspect -f '{{.State.Pid}}' "$(cid db)")"
 info "db killed at $DB_KILL_ISO (RestartCount before: $R1)"
 SEEN=""; for _ in $(seq 1 15); do SEEN="$SEEN $(hcode)"; sleep 1; done
 info "/health codes during first 15 s:$SEEN"
