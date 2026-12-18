@@ -72,7 +72,7 @@ This is the **contract** between areas, taken from the Full Project Plan (sectio
 | `MCP_SERVER_URL` | MCP | `http://mcp:8001/mcp` |
 | `APP_INTERNAL_URL` | MCP | `http://app:8000` |
 | `LLM_API_KEY`, `LLM_MODEL` | MCP | LLM provider for the in-app agent |
-| `API_TOKENS_JSON` | MCP | Bearer token → role map: `readonly`, `student_a`, `student_b`, `coordinator` |
+| `API_TOKENS_JSON` | MCP | Bearer token → role map (`readonly`, `student_a`, `student_b`, `coordinator`); assign **exactly one token per role** |
 
 ### 4.2 Scripts (`infra.env`, from [`infra.env.example`](../../infra.env.example))
 
@@ -92,7 +92,7 @@ Region, AZ, CIDRs, admin IP /32, instance/volume/bucket IDs, DuckDNS domain and 
 | `photo_s3_key` | `VARCHAR(255)` | `reports/{id}/photo` (same key on replace → new version) |
 | `photo_content_type` | `VARCHAR(50)` | `image/jpeg` or `image/png` |
 | `edit_code_hash` | `VARCHAR(64)` | SHA-256 of the 8-character edit code |
-| `owner_id` | `VARCHAR(64)` | `NULL` for web posts; token's user ID for MCP posts |
+| `owner_id` | `VARCHAR(64)` | `NULL` for web posts; token's role/user ID for MCP posts (redacted for the `readonly` token) |
 | `status` | `VARCHAR(16)` | `open` (server default) or `claimed` (enforced by `CHECK` constraint `ck_reports_status`) |
 | `created_at`, `updated_at` | `TIMESTAMPTZ` | UTC; server default `now()`, `updated_at` refreshed by the app on update |
 
@@ -122,12 +122,12 @@ Upload rules: stream at most `MAX_UPLOAD_MB` (413 above), magic-byte check for J
 
 ### 6.2 Scoped JSON API (MCP bonus)
 
-`Authorization: Bearer <token>` required. 401 for missing/invalid token, 403 for unauthorized writes or cross-user edits.
+Mounted only when `MCP_ENABLED=true`. `Authorization: Bearer <token>` required. 401 for missing/invalid token, 403 for unauthorized writes or cross-user edits. Assign **exactly one token per role** in `API_TOKENS_JSON` — `owner_id` is stored as the role name, so issuing two tokens with the same role would share report ownership.
 
 | Method | Path | Roles |
 |--------|------|-------|
-| GET | `/api/v1/reports` | all (contact note redacted for `readonly`) |
-| GET | `/api/v1/reports/{id}` | all |
+| GET | `/api/v1/reports` | all (`contact_note` and `owner_id` redacted for `readonly`) |
+| GET | `/api/v1/reports/{id}` | all (`contact_note` and `owner_id` redacted for `readonly`) |
 | POST | `/api/v1/reports` | `student_a`, `student_b`, `coordinator` (sets `owner_id`) |
 | POST | `/api/v1/reports/{id}/claim` | owner or `coordinator` |
 

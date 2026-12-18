@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     app_internal_url: str = "http://app:8000"
     api_tokens_json: str = "{}"
 
+    llm_api_key: str = ""
+    llm_model: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

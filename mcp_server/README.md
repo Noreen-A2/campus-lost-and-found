@@ -2,7 +2,7 @@
 
 **Owner:** Ali (`server.py`, `Dockerfile`, `requirements.txt`); API contract from Hana's `/api/v1` · **Branch:** `feat/mcp-agent` · **Milestone:** M6
 
-Planned files: `server.py`, `Dockerfile`, `requirements.txt`.
+Files: `server.py`, `auth.py` (Bearer token check), `Dockerfile`, `requirements.txt`. Usage and tests: `docs/docker/mcp-guide.md`.
 
 - Streamable HTTP transport at `/mcp`, internal port **8001**, behind Caddy on 443.
 - Requires `Authorization: Bearer <token>`; forwards the caller's token to `http://app:8000/api/v1/*`.
