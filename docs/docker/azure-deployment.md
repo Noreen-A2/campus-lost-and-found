@@ -166,7 +166,7 @@ to avoid unnecessary charges.
 
 ## 15. Validation Status
 
-Docker Compose configuration validation passed locally.
+Docker Compose configuration validation passed locally ([screenshot](evidence/azure-compose-validation.png)).
 
 Live Azure deployment, Blob Storage integration, Managed
 Disk persistence, and recovery testing remain pending
