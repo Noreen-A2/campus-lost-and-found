@@ -1,0 +1,72 @@
+# HTTPS deployment and operator handoff
+
+Campus Lost and Found | CSE363 | Ali Hassan Hezema (23101422) | Task 38
+
+## Local demonstration
+
+Use [the MCP guide](mcp-guide.md) to start the four-service stack. The local Caddyfile uses an internal CA and binds 127.0.0.1:443. The application, MCP and PostgreSQL ports remain unpublished. The Caddy image includes dns.providers.duckdns.
+
+~~~powershell
+docker compose -f compose.mcp.yaml ps
+docker compose -f compose.mcp.yaml cp caddy:/data/caddy/pki/authorities/local/root.crt ./local-caddy-root.crt
+curl.exe --cacert ./local-caddy-root.crt https://localhost/health
+curl.exe --cacert ./local-caddy-root.crt https://localhost/db-test
+curl.exe --cacert ./local-caddy-root.crt -i https://localhost/mcp
+~~~
+
+Expected results are healthy, database Connected and HTTP 401 without a token. The recorded local run used curl -k. The trusted-CA check above is a recommended follow-up. Copy only the public root certificate. Never copy private keys or publish Caddy data.
+
+## Validate without deploying
+
+From the project root in PowerShell, run the existing script in a separate process.
+
+~~~powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\validate-production.ps1
+~~~
+
+The script uses temporary placeholders, renders the merged configuration and validates Caddy offline. Its PASS output does not establish DNS ownership, an issued certificate, EBS availability or application readiness.
+
+## Before the AWS operator starts
+
+- Replace the mock API and remove public test routes. Caddy forwards paths other than /mcp to FastAPI. Confirm authorization on the application itself, especially direct API reads. Retire all demo credentials.
+- Coordinate the deployment window with Noreen. Confirm the correct EBS UUID with Nour, the mounted disk at /mnt/data and the existing /mnt/data/postgres directory. Require the mount before Docker starts after a reboot. Verify a recoverable backup.
+- Confirm LabRole, private S3 access and the integrated app configuration. Set POSTGRES_DATA_PATH=/mnt/data/postgres in the private EC2 .env alongside the correct database settings. Check the agent's required model settings separately. The current overlay does not pass an LLM key or model.
+- Set DOMAIN_NAME to the assigned DuckDNS hostname without a scheme or path. Update its DNS record to the current EC2 address. Store DUCKDNS_TOKEN and a fresh API_TOKENS_JSON mapping in the protected server environment. Restrict .env permissions to the operator. Never print rendered secrets.
+- Allow inbound HTTPS on TCP 443 for the demo. Close public 80, 8000, 8001 and 5432. Preserve the team's approved administrative access. DNS-01 requires outbound DNS and HTTPS access. Keep Caddy data persistent across deployments.
+- Confirm available RAM and disk space. The four configured memory limits total 832 MiB. A 1 GiB host needs headroom for the OS, Docker and builds. Prefer prebuilding the custom Caddy image on a compatible machine if compilation exceeds available memory.
+
+## Planned EC2 procedure
+
+Use Bash in the project root. Use the MCP base and production overlay together. The core-only compose.yaml is a separate deployment. Do not start both stacks against the same database directory.
+
+~~~bash
+stack() { docker compose -f compose.mcp.yaml -f compose.production.yaml "$@"; }
+findmnt --mountpoint /mnt/data
+~~~
+
+Confirm the expected disk before continuing. Stop if it differs.
+
+~~~bash
+mountpoint -q /mnt/data &&
+  test -d /mnt/data/postgres &&
+  stack config --quiet &&
+  stack up -d --build --wait
+stack ps
+stack logs --tail=40 caddy
+docker stats --no-stream
+~~~
+
+From an external client, set DOMAIN_NAME to the approved hostname and run without bypassing TLS validation.
+
+~~~bash
+curl -fsS "https://$DOMAIN_NAME/health"
+curl -i "https://$DOMAIN_NAME/mcp"
+~~~
+
+Verify a trusted certificate, HTTP 200 for health and 401 for missing credentials. Use an authorized MCP client to initialize and call a read tool over HTTPS. Repeat the permission tests. Confirm the public endpoint after any IP change. Save sanitized outputs.
+
+## Recovery and shutdown
+
+For certificate errors check DNS, token access, Caddy logs and the persistent data volume. For 502 errors check app and mcp health and network membership. If rollout fails, stop the new services with stack stop, restore the previous approved configuration and compatible images, then recheck the mount and health. Use stack down for planned removal. Preserve volumes and EBS. Coordinate cloud cleanup with the operator.
+
+Status: local routing and offline configuration checked. Live DNS, public TLS and AWS deployment pending. AI assistance was used to draft this guide.

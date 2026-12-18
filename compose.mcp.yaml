@@ -1,12 +1,123 @@
-# PLACEHOLDER: owned by Ali (feat/mcp-agent, milestone M6).
-# Overlay for the AI Agent & MCP bonus. The core stack must keep working with
-# plain `docker compose up` (compose.yaml only, MCP_ENABLED=false).
-#
-# Planned usage:
-#   docker compose -f compose.yaml -f compose.mcp.yaml up -d
-#
-# Planned services:
-#   mcp:   built from mcp_server/Dockerfile, non-root, internal port 8001, not published
-#   caddy: HTTPS reverse proxy on 443 (DuckDNS DNS-01), routes / -> app:8000 and /mcp -> mcp:8001
-#   app:   override to stop publishing host port 80 and set MCP_ENABLED=true
-# All services need memory limits so the full stack fits 1 GiB RAM.
+services:
+  app:
+    build: .
+    image: campus-app:local
+
+    expose:
+      - "8000"
+
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}"
+      API_TOKENS_JSON: ${API_TOKENS_JSON:?Missing API tokens}
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.75
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    networks:
+      - backend
+      - mcp_network
+
+  db:
+    image: postgres:16-alpine
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    volumes:
+      - ${POSTGRES_DATA_PATH}:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 0.75
+
+    networks:
+      - backend
+
+  mcp:
+    build: ./mcp_server
+    image: campus-mcp:local
+
+    expose:
+      - "8001"
+
+    environment:
+      APP_INTERNAL_URL: http://app:8000
+      API_TOKENS_JSON: ${API_TOKENS_JSON:?Missing API tokens}
+
+    depends_on:
+      app:
+        condition: service_healthy
+
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.50
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=3).close()"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    networks:
+      - mcp_network
+
+  caddy:
+    build: ./caddy
+    image: campus-caddy:local
+
+    ports:
+      - "127.0.0.1:443:443"
+
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+    depends_on:
+      app:
+        condition: service_healthy
+      mcp:
+        condition: service_healthy
+
+    restart: unless-stopped
+    mem_limit: 64m
+    cpus: 0.25
+
+    networks:
+      - mcp_network
+
+networks:
+  backend:
+    driver: bridge
+
+  mcp_network:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
