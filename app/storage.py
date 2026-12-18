@@ -1,9 +1,17 @@
 from abc import ABC, abstractmethod
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Tuple
 
 import boto3
+from azure.core.exceptions import ResourceNotFoundError
+from azure.storage.blob import (
+    BlobSasPermissions,
+    BlobServiceClient,
+    ContentSettings,
+    generate_blob_sas,
+)
 from botocore.exceptions import ClientError
 
 from app.config import Settings, get_settings
@@ -99,19 +107,91 @@ class S3Storage(StorageBackend):
         )
 
 
+class AzureBlobStorage(StorageBackend):
+    def __init__(self, connection_string: str, container_name: str) -> None:
+        if not connection_string:
+            raise ValueError(
+                "AZURE_STORAGE_CONNECTION_STRING must be set when STORAGE_BACKEND=azure_blob"
+            )
+        if not container_name:
+            raise ValueError(
+                "AZURE_STORAGE_CONTAINER must be set when STORAGE_BACKEND=azure_blob"
+            )
+        self.container_name = container_name
+        self.service_client = BlobServiceClient.from_connection_string(connection_string)
+        self.container_client = self.service_client.get_container_client(container_name)
+
+    def upload_photo(self, key: str, data: bytes, content_type: str) -> None:
+        blob_client = self.container_client.get_blob_client(key)
+        blob_client.upload_blob(
+            data,
+            overwrite=True,
+            content_settings=ContentSettings(content_type=content_type),
+        )
+
+    def get_photo(self, key: str) -> Tuple[bytes, str]:
+        blob_client = self.container_client.get_blob_client(key)
+        try:
+            downloader = blob_client.download_blob()
+            data = downloader.readall()
+        except ResourceNotFoundError as exc:
+            raise PhotoNotFoundError(f"Azure blob not found: {key}") from exc
+
+        properties = getattr(downloader, "properties", None)
+        content_settings = getattr(properties, "content_settings", None)
+        content_type = (
+            getattr(content_settings, "content_type", None)
+            or "application/octet-stream"
+        )
+        return data, content_type
+
+    def generate_temp_url(self, key: str, expires_in: int = 300) -> str:
+        if expires_in <= 0:
+            raise ValueError("expires_in must be positive")
+        account_name = getattr(self.service_client, "account_name", None)
+        credential = getattr(self.service_client, "credential", None)
+        account_key = (
+            credential.get("account_key")
+            if isinstance(credential, dict)
+            else getattr(credential, "account_key", None)
+        )
+        if not account_name or not account_key:
+            raise ValueError(
+                "AZURE_STORAGE_CONNECTION_STRING must include AccountName and AccountKey to sign SAS URLs"
+            )
+
+        blob_client = self.container_client.get_blob_client(key)
+        expiry = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
+        sas_token = generate_blob_sas(
+            account_name=account_name,
+            container_name=self.container_name,
+            blob_name=key,
+            account_key=account_key,
+            permission=BlobSasPermissions(read=True),
+            expiry=expiry,
+            protocol="https",
+        )
+        return f"{blob_client.url}?{sas_token.lstrip('?')}"
+
+
 @lru_cache(maxsize=4)
 def _cached_storage(
     backend: str,
     local_storage_dir: str,
     s3_bucket_name: str,
     aws_region: str,
+    azure_storage_connection_string: str,
+    azure_storage_container: str,
 ) -> StorageBackend:
     if backend == "local":
         return LocalStorage(local_storage_dir)
     if backend == "s3":
         return S3Storage(s3_bucket_name, aws_region)
     if backend == "azure_blob":
-        raise NotImplementedError("AzureBlobStorage is implemented in issue #28")
+        return AzureBlobStorage(
+            azure_storage_connection_string,
+            azure_storage_container,
+        )
     raise ValueError(f"Unsupported STORAGE_BACKEND: {backend}")
 
 
@@ -121,6 +201,8 @@ def build_storage(cfg: Settings) -> StorageBackend:
         cfg.local_storage_dir,
         cfg.s3_bucket_name,
         cfg.aws_region,
+        cfg.azure_storage_connection_string,
+        cfg.azure_storage_container,
     )
 
 

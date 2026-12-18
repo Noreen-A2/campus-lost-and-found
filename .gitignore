@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.azure.example
 infra.env
 *.infra.env
 !infra.env.example
