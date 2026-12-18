@@ -1,6 +1,6 @@
 # T1–T6 Script Specifications (Issue #19)
 
-**Status:** PENDING IMPLEMENTATION. **No executable scripts exist or are provided.** These are requirements for future files in `tests/aws/`, to be written only once #11, #12, #14, #6, #7, #8 are delivered.
+**Status:** IMPLEMENTED, NOT RUN ON AWS. The scripts now exist in `tests/aws/` (`bash -n` and `shellcheck -S warning` clean). T1, T2, T3 and the header part of T5.4 were run against a local copy of the merged app (SQLite, `STORAGE_BACKEND=local`) to debug the scripts only; that is not test evidence. T4, T5.1-T5.3/T5.5/T5.6 and T6 need the AWS lab (Noreen). Every test result stays **NOT RUN** until executed on the deployed stack.
 
 ## General rules (CONTRIBUTING.md §4)
 - Bash scripts: shebang `#!/usr/bin/env bash` and `set -euo pipefail`; load values from untracked `infra.env` documented in `infra.env.example`.
