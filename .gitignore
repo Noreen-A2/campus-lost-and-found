@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.azure.example
 infra.env
 *.infra.env
 !infra.env.example
@@ -44,6 +45,7 @@ htmlcov/
 data/
 pgdata/
 postgres-data/
+local-data/
 *.sqlite3
 *.db
 *.dump
