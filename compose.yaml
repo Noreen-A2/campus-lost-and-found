@@ -1,0 +1,65 @@
+services:
+  app:
+    build: .
+    image: campus-app:local
+
+    ports:
+      - "80:8000"
+
+    # App settings (STORAGE_BACKEND, COORDINATOR_CODE, MCP_ENABLED, ...).
+    # Optional so plain `docker compose up` still works without a .env file.
+    env_file:
+      - path: .env
+        required: false
+
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-lostfound_app}:${POSTGRES_PASSWORD:-change-me}@db:5432/${POSTGRES_DB:-lostfound}"
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    mem_limit: 256m
+    cpus: 0.75
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    networks:
+      - backend
+
+  db:
+    image: postgres:16-alpine
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-lostfound}
+      POSTGRES_USER: ${POSTGRES_USER:-lostfound_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+
+    # Local default: ./local-data/postgres. On EC2 set POSTGRES_DATA_PATH=/mnt/data/postgres.
+    volumes:
+      - ${POSTGRES_DATA_PATH:-./local-data/postgres}:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    restart: unless-stopped
+
+    mem_limit: 384m
+    cpus: 0.75
+
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: bridge

@@ -2,6 +2,12 @@
 
 **Owner:** Ali
 
-- `optimizations.md`: two measured optimizations with before/after image size (MB), build time and RAM (`docker stats`).
-- `azure-deployment.md`: Azure Compose deployment guide and env template (PostgreSQL on the Managed Disk at `/mnt/data/postgres`, `STORAGE_BACKEND=azure_blob`).
-- `mcp-deployment.md`: `compose.mcp.yaml` + Caddy usage and optional 1 GB swap instructions for builds on t3.micro.
+- `deployment.md`: core Docker Compose stack, local checks and the AWS EC2 operator handoff.
+- `optimizations.md`: two measured optimizations with before/after image size (MB), build time and RAM (`docker stats`). The benchmark Dockerfiles are in `benchmarks/`.
+- `test-results.md`: recorded local Docker test results.
+- `evidence/`: local screenshots and logs from Ali's Docker Desktop runs (live cloud evidence goes in `docs/evidence/`).
+
+Bonus guides are added by the bonus branches:
+
+- `feat/mcp-agent`: `mcp-guide.md` (MCP tools and local MCP stack), `mcp-deployment.md` (HTTPS with Caddy and DuckDNS, production overlay) and `mcp-test-results.md`.
+- `feat/azure-bonus`: `azure-deployment.md` (Azure Compose guide with `compose.azure.yaml` and `.env.azure.example`).

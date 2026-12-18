@@ -162,8 +162,9 @@ campus-lost-and-found/
 │   ├── cost/                   # pricing estimate, credit tracker (Maryam)
 │   ├── evidence/{aws,azure,mcp}/  # redacted logs & screenshots from live runs (Noreen, Azure Operator)
 │   └── reports/                # core report (Jowairya), AWS–Azure report (Jana + Nour draft, Noreen final), contribution log
-├── Dockerfile, .dockerignore, compose.yaml   # core stack (Ali, to be added)
-├── compose.mcp.yaml, Caddyfile               # MCP bonus overlay (Ali, placeholders now)
+├── Dockerfile, .dockerignore, compose.yaml   # core stack (Ali)
+├── compose.mcp.yaml, compose.production.yaml # MCP bonus overlays (Ali, from feat/mcp-agent)
+├── caddy/                      # Caddyfile, Caddyfile.production, DuckDNS Caddy build (Ali, MCP bonus)
 ├── .env.example                # app/container settings, no secrets
 ├── infra.env.example           # script settings (IDs, admin IP, domain), no secrets
 ├── CONTRIBUTING.md
