@@ -4,7 +4,7 @@ CSE363 · Docker and Deployment · Ali Hassan Hezema (23101422)
 
 ## Scope
 
-The local FastAPI prototype exposes /, /health and /db-test. It does not upload photos or implement the final report workflows. Local startup and automatic recovery were observed on Docker Desktop. The AWS procedure below is a handoff for Noreen and remains unverified on EC2. Use synthetic records only.
+compose.yaml runs Hana's FastAPI application from app/ and PostgreSQL 16. /health returns 200 only when the database answers SELECT 1. The recorded local results in [test results](test-results.md) were observed on Docker Desktop with an earlier temporary prototype, so repeat them with the integrated application. The AWS procedure below is a handoff for Noreen and remains unverified on EC2. Use synthetic records only.
 
 ## 1. Start locally
 
@@ -16,29 +16,28 @@ docker compose version
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-For a new installation, set POSTGRES_PASSWORD in .env to a unique random value of at least 32 alphanumeric characters. The prototype inserts it directly into a URL. Keep POSTGRES_DB=campus_db, POSTGRES_USER=campus_user and POSTGRES_DATA_PATH=./local-data/postgres. Preserve credentials for an existing database. Editing .env does not reset an initialized PostgreSQL password. Keep .env and local-data private. Avoid syncing live PostgreSQL files with OneDrive. For a new setup choose an unsynced directory, and back up existing data before changing its path.
+For a new installation, set POSTGRES_PASSWORD in .env to a unique random value of at least 32 alphanumeric characters. Compose builds DATABASE_URL from POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB, so the password must be URL-safe. POSTGRES_DATA_PATH defaults to ./local-data/postgres, which Git ignores. Preserve credentials for an existing database. Editing .env does not reset an initialized PostgreSQL password. Keep .env and local-data private. Avoid syncing live PostgreSQL files with OneDrive. For a new setup choose an unsynced directory, and back up existing data before changing its path.
 
 ```powershell
 docker compose config --quiet
 docker compose up -d --build --wait
 docker compose ps
-Invoke-RestMethod http://127.0.0.1:8000/health
-Invoke-RestMethod http://127.0.0.1:8000/db-test
+Invoke-RestMethod http://localhost/health
 docker compose exec app id
 docker stats --no-stream
 ```
 
-Expect both services healthy, status healthy, database Connected with result 1, and UID 10001. The health route checks HTTP availability only. The database route performs SELECT 1. The app connects to db:5432 on the backend bridge. PostgreSQL has no host port. Each service has a 0.75 CPU limit, with 256 MiB for the app and 384 MiB for PostgreSQL.
+Expect both services healthy, status ok with db ok, and UID 10001. The app is published on host port 80. The health route performs SELECT 1 and returns 503 if the database is unreachable. The app connects to db:5432 on the backend bridge. PostgreSQL has no host port. Each service has a 0.75 CPU limit, with 256 MiB for the app and 384 MiB for PostgreSQL.
 
 ## 2. Verify local persistence and recovery
 
 Use the test stack when a short interruption is acceptable. Record the same row before and after recreation.
 
 ```powershell
-docker compose exec db psql -U campus_user -d campus_db -c "CREATE TABLE IF NOT EXISTS persistence_test (id SERIAL PRIMARY KEY, name VARCHAR(100)); INSERT INTO persistence_test(name) VALUES ('demo-record') RETURNING *;"
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' -c "CREATE TABLE IF NOT EXISTS persistence_test (id SERIAL PRIMARY KEY, name VARCHAR(100)); INSERT INTO persistence_test(name) VALUES ('demo-record') RETURNING *;"
 docker compose down
 docker compose up -d --wait
-docker compose exec db psql -U campus_user -d campus_db -c "SELECT * FROM persistence_test ORDER BY id DESC LIMIT 1;"
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' -c "SELECT * FROM persistence_test ORDER BY id DESC LIMIT 1;"
 ```
 
 The bind mount keeps database files outside the container. Local persistence alone does not verify EBS. For the restart test, wait until the service has been running for at least 10 seconds.
@@ -50,7 +49,7 @@ Start-Sleep -Seconds 20
 docker inspect (docker compose ps -q app) --format '{{.RestartCount}}'
 docker compose ps
 docker compose logs --tail=20 app
-Invoke-RestMethod http://127.0.0.1:8000/db-test
+Invoke-RestMethod http://localhost/health
 ```
 
 Expect one additional restart and successful HTTP and database checks. This simulates process termination. An unhealthy status alone does not trigger unless-stopped.
@@ -77,23 +76,13 @@ mountpoint -q /mnt/data && sudo mkdir -p /mnt/data/postgres
 umask 077
 test -f .env || cp .env.example .env
 chmod 600 .env
-cp -n compose.yaml compose.aws.yaml
 ```
 
 Edit .env with fresh database credentials for a new database, POSTGRES_DATA_PATH=/mnt/data/postgres, STORAGE_BACKEND=s3, AWS_REGION=us-east-1 and the approved S3_BUCKET_NAME. Preserve existing credentials on redeployment.
 
-In compose.aws.yaml replace the app port entry 127.0.0.1:8000:8000 with "80:8000". Keep the database port unpublished. The current app environment passes only DATABASE_URL. For the integrated application, retain that entry and add these sibling entries under app.environment after checking the final variable names with Hana.
-
-```yaml
-      STORAGE_BACKEND: ${STORAGE_BACKEND}
-      AWS_REGION: ${AWS_REGION}
-      S3_BUCKET_NAME: ${S3_BUCKET_NAME}
-```
-
-Confirm the final image contains the application dependencies and follow Hana's schema initialization instructions. Resolve any database driver URL changes before deployment. Environment variables alone cannot add S3 functionality to the prototype.
+compose.yaml already publishes the app on port 80, keeps the database port unpublished and loads the app settings (STORAGE_BACKEND, AWS_REGION, S3_BUCKET_NAME, COORDINATOR_CODE) from .env, so no compose edits are needed. The application creates its tables on startup.
 
 ```bash
-export COMPOSE_FILE=compose.aws.yaml
 docker compose config --quiet &&
   mountpoint -q /mnt/data &&
   test -d /mnt/data/postgres &&
@@ -104,7 +93,7 @@ curl -fsS http://127.0.0.1/health
 docker stats --no-stream
 ```
 
-Set COMPOSE_FILE again in each new EC2 shell. Verify /mnt/data/postgres maps to /var/lib/postgresql/data. Test the public endpoint from an approved client. Create and retrieve a synthetic report with a photo, confirm the private S3 object and record its report ID. After a verified backup, repeat retrieval after container recreation and an approved EC2 stop/start. Recheck the mount and current public IP. Save sanitized results in evidence.
+Verify /mnt/data/postgres maps to /var/lib/postgresql/data. Test the public endpoint from an approved client. Create and retrieve a synthetic report with a photo, confirm the private S3 object and record its report ID. After a verified backup, repeat retrieval after container recreation and an approved EC2 stop/start. Recheck the mount and current public IP. Save sanitized results in evidence.
 
 ## 4. Troubleshooting and shutdown
 

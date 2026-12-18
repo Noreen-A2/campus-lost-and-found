@@ -6,9 +6,9 @@ try {
     $env:S3_BUCKET_NAME='campus-test-bucket'
     $env:API_TOKENS_JSON='{"validation-only":"readonly"}'
     $env:POSTGRES_PASSWORD='test-only'
-    $log = Join-Path $PWD ("evidence/production-validation-" + (Get-Date -Format yyyyMMdd-HHmmss) + ".txt")
+    $log = Join-Path $PWD ("docs/docker/evidence/production-validation-" + (Get-Date -Format yyyyMMdd-HHmmss) + ".txt")
     "Local configuration check only | $(Get-Date -Format s)" | Tee-Object -FilePath $log
-    $opts = @('compose','--env-file','.env.example','-f','compose.mcp.yaml','-f','compose.production.yaml','config')
+    $opts = @('compose','--env-file','.env.example','-f','compose.yaml','-f','compose.mcp.yaml','-f','compose.production.yaml','config')
     docker @opts --quiet
     if ($LASTEXITCODE -ne 0) {throw 'Compose validation failed'}
     $raw = docker @opts --format json

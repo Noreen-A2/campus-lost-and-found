@@ -4,11 +4,16 @@ services:
     image: campus-app:local
 
     ports:
-      - "127.0.0.1:8000:8000"
+      - "80:8000"
+
+    # App settings (STORAGE_BACKEND, COORDINATOR_CODE, MCP_ENABLED, ...).
+    # Optional so plain `docker compose up` still works without a .env file.
+    env_file:
+      - path: .env
+        required: false
 
     environment:
-      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}"
-      API_TOKENS_JSON: ${API_TOKENS_JSON}
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-lostfound_app}:${POSTGRES_PASSWORD:-change-me}@db:5432/${POSTGRES_DB:-lostfound}"
 
     depends_on:
       db:
@@ -33,12 +38,13 @@ services:
     image: postgres:16-alpine
 
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-lostfound}
+      POSTGRES_USER: ${POSTGRES_USER:-lostfound_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
 
+    # Local default: ./local-data/postgres. On EC2 set POSTGRES_DATA_PATH=/mnt/data/postgres.
     volumes:
-      - ${POSTGRES_DATA_PATH}:/var/lib/postgresql/data
+      - ${POSTGRES_DATA_PATH:-./local-data/postgres}:/var/lib/postgresql/data
 
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
