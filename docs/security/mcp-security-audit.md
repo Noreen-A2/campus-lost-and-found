@@ -2,6 +2,8 @@
 
 **Auditor:** Nour (Identity & Storage) · **Issue:** #34 · **Milestone:** M6 · **Checklist:** [`README.md`](README.md)
 
+> **Update 2026-12-20.** The scoped API (#35), MCP server (#36) and MCP Compose/Caddy files (#38) are now on `main` (PR #46). The blocked items below were exercised: 8/8 live authentication and authorization tests passed on EC2 (`docs/evidence/mcp/live-validation-20261220.md`), and a local end-to-end run on `d560bd1` confirmed 401 without or with a wrong token, 403 for readonly writes and cross-user claims, server-side validation, and token-free logs (`docs/testing/verification-status.md`, section 3). The text below is the original interim audit, kept for the record.
+
 **Status: partial (interim audit, 2026-12-16).** The in-app agent (`app/routes/agent.py`, `app/templates/assistant.html`, Maryam, branch `feat/mcp-agent`) exists and was audited. The scoped API (`app/routes/api.py`, `app/auth.py`, Hana, #35), the MCP server (`mcp_server/server.py`, Ali, #36) and the MCP Compose/Caddy files (#38) **do not exist on any branch yet**. Their checklist items are marked *Blocked*, with the exact test to run once they land. Re-run this audit before tagging `v1.2-mcp-bonus` (#32).
 
 Scope audited: `feat/mcp-agent` at commit `953da6d`; all 12 remote branches for the secret scan.

@@ -10,4 +10,4 @@ Files: `server.py`, `auth.py` (Bearer token check), `Dockerfile`, `requirements.
 - Tools: `search_reports` (read), `get_report_details` (read), `create_report` (write), `mark_report_claimed` (write), each with a clear description and typed input schema.
 - Logs `tool_name`, caller and status; never logs tokens.
 
-The full MCP README section (tool table, token setup, Claude steps, Codex snippet, troubleshooting) is written by Jowairya.
+The full MCP documentation (tool table with input schemas, token setup, Claude steps, Codex snippet, troubleshooting) is section 6 of the root [`README.md`](../README.md), based on Jowairya's draft in `docs/mcp/mcp-readme-section.md`.

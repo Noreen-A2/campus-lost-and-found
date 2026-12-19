@@ -1,5 +1,7 @@
 # Campus Lost and Found (README DRAFT – issue #21)
 
+> **Superseded.** Merged into the root [`README.md`](../../README.md) on 2026-12-20. Kept as Jowairya's original #21 draft.
+
 > **Draft.** The repository already has a Phase 0 `README.md` (sections 1–10: problem, architecture, stack, layout, team, milestones, workflow, deployment, ground rules, key documents). Do not overwrite it; merge this draft by hand, keeping existing content and adding the missing sections (prerequisites, local setup, persistence, S3, testing, recovery, troubleshooting, cleanup). Issue #21 requires setup, architecture, deployment and testing coverage. Sections marked **[PENDING]** depend on implementation and contain no verified commands. Framework is **FastAPI** (ADR-004, accepted 2026-12-15).
 
 ## 1. Project overview

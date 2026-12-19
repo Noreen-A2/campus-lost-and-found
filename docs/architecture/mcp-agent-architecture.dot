@@ -1,0 +1,85 @@
+digraph CampusLostFoundMCP {
+  graph [
+    rankdir=LR,
+    bgcolor="white",
+    fontname="Arial",
+    label="Campus Lost & Found | AI Agent & MCP Bonus Architecture (v1.2-mcp-bonus)",
+    labelloc=t,
+    fontsize=24,
+    nodesep=0.45,
+    ranksep=0.9,
+    pad=0.4,
+    dpi=160,
+    compound=true
+  ];
+
+  node [
+    shape=box,
+    style="rounded,filled",
+    fillcolor="white",
+    color="#64748b",
+    fontname="Arial",
+    fontsize=11,
+    margin=0.18
+  ];
+
+  edge [fontname="Arial", fontsize=10, color="#475569"];
+
+  subgraph cluster_clients {
+    label="MCP clients (public internet)";
+    color="#94a3b8";
+    style="rounded,dashed";
+
+    browser [label="Browser\n/assistant page\n(guest read-only or Bearer token)", fillcolor="#f1f5f9"];
+    claude [label="Claude\ncustom connector\nHeader: Authorization: Bearer <token>", fillcolor="#f1f5f9"];
+    codex [label="Codex CLI\n~/.codex/config.toml\nbearer_token_env_var", fillcolor="#f1f5f9"];
+  }
+
+  dns [label="DuckDNS\nclf-aiu.duckdns.org\nA record refreshed by\nec2-restart-and-status.sh", fillcolor="#fef9c3"];
+  llm [label="LLM provider\n(OpenAI-compatible API,\nGemini free tier in the demo)\nLLM_API_KEY in server .env only", fillcolor="#fef9c3"];
+
+  subgraph cluster_region {
+    label="AWS us-east-1 | VPC 10.0.0.0/16 | public subnet 10.0.1.0/24 (us-east-1a)";
+    color="#f59e0b";
+    style="rounded";
+
+    sg [label="Security Group\n443: public HTTPS\n22: admin IPv4 /32\n80, 5432, 8000, 8001: not allowed", fillcolor="#dcfce7"];
+
+    subgraph cluster_ec2 {
+      label="EC2 t3.micro | Ubuntu 24.04 | IMDSv2 hop limit 2 | LabInstanceProfile";
+      color="#ea580c";
+      style="rounded";
+
+      subgraph cluster_compose {
+        label="Docker Compose: compose.yaml + compose.mcp.yaml + compose.production.yaml";
+        color="#2563eb";
+        style="rounded";
+
+        caddy [label="Caddy 2 + caddy-dns/duckdns\nTLS on 443 (ACME certificate, DNS-01)\n/mcp  -> mcp:8001\n/*    -> app:8000\n64 MiB", fillcolor="#e0f2fe"];
+
+        mcp [label="MCP server (FastMCP)\nStreamable HTTP /mcp, port 8001 internal\nAUTH 1: Bearer token -> role, else 401\n4 typed tools:\nsearch_reports (read)\nget_report_details (read)\ncreate_report (write)\nmark_report_claimed (write)\nLogs tool, caller role, status only\n128 MiB", fillcolor="#ede9fe"];
+
+        app [label="FastAPI app (port 8000 internal)\n/api/v1/*  AUTH 2: Bearer token -> role\n401 missing/invalid, 403 readonly or cross-user\nserver-side validation, readonly redaction\n/assistant agent: list_tools() at runtime,\ntool-calling loop, tool output = untrusted\n256 MiB", fillcolor="#dbeafe"];
+
+        db [label="PostgreSQL 16 Alpine\n5432 internal only (unpublished)\n384 MiB", fillcolor="#dbeafe"];
+      }
+    }
+
+    ebs [label="Encrypted gp3 EBS\n/mnt/data/postgres", fillcolor="#fff7ed"];
+    s3 [label="Private S3 bucket\nphotos + SQL backups\n(LabRole, no static keys)", fillcolor="#dcfce7"];
+  }
+
+  browser -> sg [label="HTTPS 443"];
+  claude -> sg [label="HTTPS 443\n/mcp"];
+  codex -> sg [label="HTTPS 443\n/mcp"];
+  sg -> caddy;
+  caddy -> mcp [label="/mcp"];
+  caddy -> app [label="/, /assistant"];
+  mcp -> app [label="HTTP /api/v1/*\nforwards caller's token\n(never the database)"];
+  app -> mcp [label="agent: MCP client\nhttp://mcp:8001/mcp", style=dashed];
+  app -> db [label="SQL"];
+  db -> ebs [label="bind mount"];
+  app -> s3 [label="boto3 via LabRole"];
+  app -> llm [label="HTTPS chat completions\n(redacted tool output)", style=dashed];
+  caddy -> dns [label="DNS-01 challenge", style=dotted];
+}
