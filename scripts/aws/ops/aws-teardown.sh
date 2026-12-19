@@ -119,7 +119,12 @@ if [[ "$BUCKET_EXISTS" == true ]]; then
     jq -c '{Objects: ([.Versions[]?, .DeleteMarkers[]?] | map({Key: .Key, VersionId: .VersionId}) | .[:1000]), Quiet: true}' <<< "$VERSIONS" > "$DELETE_FILE"
     OBJECT_COUNT="$(jq 'length' "$DELETE_FILE")"
     (( OBJECT_COUNT > 0 )) || break
-    aws s3api delete-objects --bucket "$BUCKET" --region "$AWS_REGION" --delete "file://$DELETE_FILE" >/dev/null
+    DELETE_RESULT="$(aws s3api delete-objects --bucket "$BUCKET" --region "$AWS_REGION" --delete "file://$DELETE_FILE" --output json)"
+    ERROR_COUNT="$(jq '.Errors // [] | length' <<< "$DELETE_RESULT")"
+    if (( ERROR_COUNT > 0 )); then
+      jq -r '.Errors[] | "[error] S3 delete failed: key=\(.Key) version=\(.VersionId) code=\(.Code) message=\(.Message)"' <<< "$DELETE_RESULT" >&2
+      fail "S3 returned $ERROR_COUNT object deletion error(s); stopping teardown"
+    fi
   done
   rm -f "$DELETE_FILE"
   trap - EXIT
