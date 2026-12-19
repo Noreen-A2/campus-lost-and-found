@@ -105,7 +105,7 @@ if (( ${#INSTANCE_IDS[@]} > 0 )); then
 fi
 
 echo "[step] refreshing EBS volume inventory after instance termination"
-mapfile -t VOLUME_IDS < <(list_ids aws ec2 describe-volumes --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Volumes[].VolumeId')
+mapfile -t VOLUME_IDS < <(list_ids aws ec2 describe-volumes --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" "Name=status,Values=creating,available,in-use" --query 'Volumes[].VolumeId')
 for volume_id in "${VOLUME_IDS[@]}"; do
   state="$(aws ec2 describe-volumes --region "$AWS_REGION" --volume-ids "$volume_id" --query 'Volumes[0].State' --output text)"
   [[ "$state" == "available" ]] || fail "Volume $volume_id is '$state', not available; refusing to detach/delete it"
