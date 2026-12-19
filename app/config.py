@@ -22,6 +22,15 @@ class Settings(BaseSettings):
 
     llm_api_key: str = ""
     llm_model: str = ""
+    # Empty = OpenAI's default endpoint. Any OpenAI-compatible endpoint works,
+    # e.g. Gemini: https://generativelanguage.googleapis.com/v1beta/openai/
+    llm_base_url: str = ""
+    llm_timeout_seconds: float = 60.0
+    # SDK retries on 429/5xx/timeouts with exponential backoff (honours Retry-After).
+    llm_max_retries: int = 2
+    # Strip contact fields, emails and phone numbers from tool output before
+    # it is sent to the LLM provider. The UI trace still shows the raw result.
+    llm_redact_personal_data: bool = True
 
     model_config = SettingsConfigDict(
         env_file=".env",

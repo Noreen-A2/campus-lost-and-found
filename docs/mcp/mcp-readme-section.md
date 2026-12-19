@@ -15,6 +15,7 @@ Deployed core app; MCP containers via `compose.mcp.yaml`; DuckDNS domain; Caddy 
 | `MCP_SERVER_URL` | In-app agent's MCP URL | `http://mcp:8001/mcp` |
 | `APP_INTERNAL_URL` | MCP→API base | `http://app:8000` |
 | `LLM_API_KEY`, `LLM_MODEL` | In-app agent LLM | set locally, never committed |
+| `LLM_BASE_URL` | OpenAI-compatible endpoint; empty = OpenAI | Gemini: `https://generativelanguage.googleapis.com/v1beta/openai/` + `LLM_MODEL=gemini-3.8-flash` |
 | `API_TOKENS_JSON` | Tokens → roles `readonly`, `student_a`, `student_b`, `coordinator` | set on server only |
 
 ### Architecture

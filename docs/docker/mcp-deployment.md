@@ -29,7 +29,7 @@ The script uses temporary placeholders, renders the merged configuration and val
 
 - Caddy forwards paths other than /mcp to FastAPI, including /api/v1, which requires a Bearer token. Retire all demo credentials.
 - Coordinate the deployment window with Noreen. Confirm the correct EBS UUID with Nour, the mounted disk at /mnt/data and the existing /mnt/data/postgres directory. Require the mount before Docker starts after a reboot. Verify a recoverable backup.
-- Confirm LabRole, private S3 access and the integrated app configuration. Set POSTGRES_DATA_PATH=/mnt/data/postgres in the private EC2 .env alongside the correct database settings. Set LLM_API_KEY and LLM_MODEL in the same .env for the in-app agent; compose.yaml passes .env to the app.
+- Confirm LabRole, private S3 access and the integrated app configuration. Set POSTGRES_DATA_PATH=/mnt/data/postgres in the private EC2 .env alongside the correct database settings. Set LLM_API_KEY, LLM_MODEL and, for Gemini, LLM_BASE_URL in the same .env for the in-app agent; compose.yaml passes .env to the app. See "LLM provider (OpenAI or Gemini)" below.
 - Set DOMAIN_NAME to the assigned DuckDNS hostname without a scheme or path. Update its DNS record to the current EC2 address. Store DUCKDNS_TOKEN and a fresh API_TOKENS_JSON mapping in the protected server environment. Restrict .env permissions to the operator. Never print rendered secrets.
 - Allow inbound HTTPS on TCP 443 for the demo. Close public 80, 8000, 8001 and 5432. Preserve the team's approved administrative access. DNS-01 requires outbound DNS and HTTPS access. Keep Caddy data persistent across deployments.
 - Confirm available RAM and disk space. The four configured memory limits total 832 MiB. A 1 GiB host needs headroom for the OS, Docker and builds. Prefer prebuilding the custom Caddy image on a compatible machine if compilation exceeds available memory.
@@ -69,3 +69,27 @@ Verify a trusted certificate, HTTP 200 for health and 401 for missing credential
 For certificate errors check DNS, token access, Caddy logs and the persistent data volume. For 502 errors check app and mcp health and network membership. If rollout fails, stop the new services with stack stop, restore the previous approved configuration and compatible images, then recheck the mount and health. Use stack down for planned removal. Preserve volumes and EBS. Coordinate cloud cleanup with the operator.
 
 Status: local routing and offline configuration checked. Live DNS, public TLS and AWS deployment pending. AI assistance was used to draft this guide.
+
+## LLM provider (OpenAI or Gemini)
+
+The in-app agent uses the OpenAI Python SDK against any OpenAI-compatible endpoint. All values stay in the private server `.env`; the browser never sees them.
+
+| Provider | LLM_BASE_URL | LLM_MODEL | Key |
+|---|---|---|---|
+| OpenAI (paid) | empty | e.g. `gpt-4o-mini` | OpenAI API key |
+| Gemini free tier | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-3.8-flash` (stable, function calling) | Google AI Studio API key |
+
+~~~bash
+# On EC2, edit the private .env (never commit it), then recreate only the app container
+chmod 600 .env
+grep -c '^LLM_API_KEY=.\+' .env          # prints 1; never print the value
+stack up -d --no-deps --force-recreate app
+stack logs --tail 50 app | grep -iE 'error|llm' || true
+~~~
+
+Gemini notes:
+
+- Free-tier requests may be used by Google to improve its products. Demo with synthetic reports only. `LLM_REDACT_PERSONAL_DATA=true` (default) also strips contact notes, emails and phone numbers from tool output before it is sent; the Tool Call Trace in the UI still shows the full result to the token holder.
+- Free-tier limits are per Google Cloud project and low. The SDK retries 429 responses (`LLM_MAX_RETRIES`, default 2); after that the assistant shows "rate limit or free-tier quota was reached" and returns HTTP 429 with `Retry-After` when Google supplies one. Daily quotas reset at midnight Pacific time.
+- Tool schemas are reduced to the JSON Schema subset Gemini accepts (no `title`/`default`, Optional fields as plain types, `date` format moved into the description). Gemini thought signatures on tool calls are replayed unchanged, which Gemini 3+ models require for multi-step tool use.
+- `MCP_ENABLED=false` (core) never loads the agent, so no LLM variable is needed.

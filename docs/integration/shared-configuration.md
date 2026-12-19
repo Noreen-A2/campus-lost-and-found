@@ -71,7 +71,10 @@ This is the **contract** between areas, taken from the Full Project Plan (sectio
 | `MCP_ENABLED` | MCP | Default `false`; `true` enables `/assistant` |
 | `MCP_SERVER_URL` | MCP | `http://mcp:8001/mcp` |
 | `APP_INTERNAL_URL` | MCP | `http://app:8000` |
-| `LLM_API_KEY`, `LLM_MODEL` | MCP | LLM provider for the in-app agent |
+| `LLM_API_KEY`, `LLM_MODEL` | MCP | LLM provider for the in-app agent (server-side only) |
+| `LLM_BASE_URL` | MCP | Empty = OpenAI. Gemini: `https://generativelanguage.googleapis.com/v1beta/openai/` with `LLM_MODEL=gemini-3.8-flash`. HTTPS required (http only for localhost mocks) |
+| `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | MCP | Defaults `60` and `2`; the SDK retries 429/5xx with backoff, then `/assistant/chat` returns 429 with `Retry-After` |
+| `LLM_REDACT_PERSONAL_DATA` | MCP | Default `true`: contact notes, emails and phone numbers are removed from tool output sent to the LLM |
 | `API_TOKENS_JSON` | MCP | Bearer token → role map (`readonly`, `student_a`, `student_b`, `coordinator`); assign **exactly one token per role** |
 
 ### 4.2 Scripts (`infra.env`, from [`infra.env.example`](../../infra.env.example))
