@@ -116,7 +116,7 @@ if [[ "$BUCKET_EXISTS" == true ]]; then
   trap 'rm -f "$DELETE_FILE"' EXIT
   while true; do
     VERSIONS="$(aws s3api list-object-versions --bucket "$BUCKET" --region "$AWS_REGION" --output json)"
-    jq -c '[.Versions[]?, .DeleteMarkers[]?] | map({Key: .Key, VersionId: .VersionId}) | .[:1000]' <<< "$VERSIONS" > "$DELETE_FILE"
+    jq -c '{Objects: ([.Versions[]?, .DeleteMarkers[]?] | map({Key: .Key, VersionId: .VersionId}) | .[:1000]), Quiet: true}' <<< "$VERSIONS" > "$DELETE_FILE"
     OBJECT_COUNT="$(jq 'length' "$DELETE_FILE")"
     (( OBJECT_COUNT > 0 )) || break
     aws s3api delete-objects --bucket "$BUCKET" --region "$AWS_REGION" --delete "file://$DELETE_FILE" >/dev/null
