@@ -50,6 +50,7 @@ EXPECTED_COUNT="$(jq -er '.Metadata["report-count"] // empty | select(test("^[0-
 
 TMP_DIR="$(mktemp -d)"
 chmod 700 "$TMP_DIR"
+trap 'rm -rf "$TMP_DIR"' EXIT
 DUMP_FILE="$TMP_DIR/restore.sql"
 aws s3 cp "s3://$S3_BUCKET_NAME/$BACKUP_KEY" "$DUMP_FILE" --region "$AWS_REGION" >/dev/null
 [[ -s "$DUMP_FILE" ]] || { echo "[error] downloaded backup is empty" >&2; exit 1; }
