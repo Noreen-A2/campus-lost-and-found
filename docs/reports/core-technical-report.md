@@ -3,10 +3,10 @@
 **Course:** CSE363 Cloud Computing, Alamein International University, Faculty of Computer Science & Engineering
 **Team:** Noreen Abdelwahab (architect and AWS operator), Jana Elghanam, Nour Rashad, Hana Elanshassy, Ali Hezema, Maryam Sameh, Jowairya Kassem
 **Repository:** `github.com/Noreen-A2/campus-lost-and-found` (private)
-**Releases covered:** core AWS project (tag `v1.0-core-aws`) and the AI Agent & MCP bonus (merged to `main` in PR #46, commit `d560bd1`)
+**Releases covered:** core AWS project (tag `v1.0-core-aws`, commit `103596e`) and the AI Agent & MCP bonus (tag `v1.2-mcp-bonus`, commit `d560bd1`, PR #46)
 **Date:** 20 December 2026
 
-> Scope note. This report covers the core AWS project and the AI Agent & MCP bonus. The Azure bonus was clarified by the course as an individual assessment and is not part of this team submission.
+> Scope note. This report covers the core AWS project and the AI Agent & MCP bonus. The Azure bonus, which the course clarified is an individual assessment, is under consideration and is not included here.
 
 ## 1. Objectives
 
@@ -198,10 +198,14 @@ That is 28 recorded checks, all passing in their final runs, with logs under `do
 
 HTTPS and health passed; authentication and authorization passed 8 of 8; the web assistant, guest mode, Claude and Codex all passed as described in Section 5.4.
 
-### 7.4 Still pending
+### 7.4 Reported complete, outside the repository
 
-- A final reachability check of the live MCP endpoint (the last recheck returned no response because the lab session had ended) and the four-scene demo video with tokens hidden.
-- Review of screenshots and video frames for tokens, IP addresses and personal data, which belongs to the evidence pack.
+The four-scene MCP demo video (in-app agent, Claude, Codex, a rejected request), the evidence gallery and the final presentation are complete and submitted separately. They are not stored in the repository, so this report does not count them as verified results; their content is described by the team, not re-checked here.
+
+### 7.5 Still pending
+
+- The final secret and personal-data sign-off on the video and gallery (issue #41), recorded in `docs/security/final-audit.md`.
+- A reachability check of the live MCP endpoint at demo time (the last recheck returned no response because the lab session had ended).
 - Final teardown and a check that no resources remain, after grading.
 - A final reconciliation of Learner Lab credits.
 
@@ -251,7 +255,7 @@ At 100 hours the total is $3.35. The AWS Pricing Calculator shows $6.98 because 
 
 ## 12. Conclusion
 
-The team delivered the core project as planned: a FastAPI and PostgreSQL application in two containers on one EC2 instance in a custom VPC, with database files on encrypted EBS, photos and backups in a hardened private S3 bucket, keyless access through LabRole, scripted operations, and two database recovery paths that were both demonstrated. All 28 recorded live checks and a 40-check regression passed. The AI Agent & MCP bonus adds a token-protected MCP server over HTTPS that the in-app agent, Claude and Codex all used successfully, without changing how the core runs. What remains is the demo video, the evidence review and the final teardown.
+The team delivered the core project as planned: a FastAPI and PostgreSQL application in two containers on one EC2 instance in a custom VPC, with database files on encrypted EBS, photos and backups in a hardened private S3 bucket, keyless access through LabRole, scripted operations, and two database recovery paths that were both demonstrated. All 28 recorded live checks and a 40-check regression passed. The AI Agent & MCP bonus adds a token-protected MCP server over HTTPS that the in-app agent, Claude and Codex all used successfully, without changing how the core runs. The demo video, evidence gallery and presentation are complete; what remains is the final privacy sign-off on that material, member confirmation of the contribution and AI declarations, and the teardown after grading.
 
 ## Contributions and AI assistance
 

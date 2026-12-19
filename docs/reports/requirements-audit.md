@@ -1,12 +1,12 @@
 # Requirements Audit of `main`
 
-**Audited:** `main` at `d560bd1` (PR #46 merged), 19 to 20 December 2026. Tag `v1.0-core-aws` points to `b929e12` and was left unchanged.
-**Sources:** Milestone A proposal (MA); Full Project Plan v2, 16 December 2026 (P2, sections 1.2 and 6.1 to 6.3); instructor's *Project Bonus: AI Agent & MCP Integration* guide (BG, sections 1 to 9). The Azure bonus (P2 section 6.2) is out of scope for the team submission.
-**Statuses:** **Met** (evidence exists) · **Met, note** (met with a caveat worth stating) · **Fixed by patch** (gap on `main`, closed by `final-submission-docs.patch`) · **Pending** (work or a live step remains) · **Out of scope**.
+**Audited:** `main` at `d560bd1` (PR #46 merged), 19 to 20 December 2026. Updated 20 December with the team's status. Tags were read from the remote and left unchanged: `v1.0-core-aws` → commit `103596e`, `v1.2-mcp-bonus` → commit `d560bd1`.
+**Sources:** Milestone A proposal (MA); Full Project Plan v2, 16 December 2026 (P2, sections 1.2 and 6.1 to 6.3); instructor's *Project Bonus: AI Agent & MCP Integration* guide (BG, sections 1 to 9). The Azure bonus (P2 section 6.2) is under consideration and not audited here.
+**Statuses:** **Met** (evidence exists) · **Met, note** (met with a caveat worth stating) · **Fixed by patch** (gap on `main`, closed by PR #63) · **Reported complete** (the team reports it done; it is outside the repository and was not re-checked) · **Pending** (work or a live step remains) · **Out of scope**.
 
 ## 1. Summary
 
-The core project meets every requirement in P2 section 6.1, with live evidence for each. The MCP bonus meets the functional, security and portability requirements of BG section 9 with live evidence; three deliverables were missing on `main` (an MCP architecture diagram, a README with the tool table and client steps, and a filled contribution log), and the patch adds them. What remains is operational: the four-scene demo video, a reachability check at demo time, the `v1.2-mcp-bonus` tag, the image and video privacy review, and teardown after grading.
+The core project meets every requirement in P2 section 6.1, with live evidence for each. The MCP bonus meets the functional, security and portability requirements of BG section 9 with live evidence; three deliverables were missing on `main` (an MCP architecture diagram, a README with the tool table and client steps, and a filled contribution log), and the patch adds them. Both release tags are published. The team reports the four-scene demo video, the evidence gallery and the presentation as complete; they are outside the repository and are marked **Reported complete**, not Met. What remains is the privacy sign-off on that material (#41), a reachability check at demo time, and teardown after grading.
 
 ## 2. Core AWS project
 
@@ -36,9 +36,9 @@ The core project meets every requirement in P2 section 6.1, with live evidence f
 | C22 | Master README and core technical report | P2 4.7 | **Fixed by patch** | `main` README still says "Phase 0, no application code exists"; the report was a short draft. The patch rewrites both |
 | C23 | Core independence: `docker compose up` with no AI keys, Azure credentials or MCP containers | P2 1.2, BG intro | Met | Fresh-clone run: healthy, 2 containers, `/assistant` and `/api/v1` 404 |
 | C24 | Zero secrets in Git; only `.env.example` and `infra.env.example` | P2 1.2 | Met | gitleaks: 0 findings across 163 commits |
-| C25 | Synthetic data only | P2 1.2 | Met (repository) / Pending (images, video) | No real emails, phones or IPs in tracked files; image and video review pending |
+| C25 | Synthetic data only | P2 1.2 | Met (repository) / Pending sign-off (gallery, video) | No real emails, phones or IPs in tracked files; image and video review pending |
 | C26 | Full AWS teardown after grading | P2 6.1 | Pending | `aws-teardown.sh` ready; run after grading (#43) |
-| C27 | Tag `v1.0-core-aws` | P2 3.1 | Met | Tag at `b929e12`, unchanged |
+| C27 | Tag `v1.0-core-aws` | P2 3.1 | Met | Annotated tag on commit `103596e`, unchanged |
 
 ## 3. AI Agent & MCP bonus
 
@@ -63,9 +63,9 @@ The core project meets every requirement in P2 section 6.1, with live evidence f
 | M17 | Codex snippet with `bearer_token_env_var` in README | BG 5.3 | **Fixed by patch** | README section 6.9 |
 | M18 | README: prerequisites, env vars, run locally, deploy, MCP URL, tool list with schemas, token setup, Claude steps, Codex snippet, troubleshooting | BG 6, 9 | **Fixed by patch** | README section 6 |
 | M19 | Architecture diagram: app, agent, MCP server, EC2, SG, reverse proxy, three clients, where authentication happens | BG 6, 9 | **Fixed by patch** | `docs/architecture/mcp-agent-architecture.png` and `.dot` |
-| M20 | Demo video: agent multi-step task, Claude, Codex, one 401; tool calls visible; tokens hidden | BG 6, 9 | Pending | Storyboard in `docs/mcp/four-scene-video-storyboard.md` |
-| M21 | Tag `v1.2-mcp-bonus` | P2 3.1 | Pending | Not created yet |
-| M22 | MCP security audit and final audit | P2 4.3 | Met, note | Live results recorded; the patch updates the stale interim audit; image and video review pending |
+| M20 | Demo video: agent multi-step task, Claude, Codex, one 401; tool calls visible; tokens hidden | BG 6, 9 | Reported complete | Recorded per the team; not in the repository, so tool-call visibility and hidden tokens were not re-checked here. Storyboard: `docs/mcp/four-scene-video-storyboard.md` |
+| M21 | Tag `v1.2-mcp-bonus` | P2 3.1 | Met | Annotated tag on commit `d560bd1` (verified on the remote) |
+| M22 | MCP security audit and final audit | P2 4.3 | Met, note | Live results recorded; PR #63 updates the stale interim audit; video and gallery sign-off pending (#41) |
 
 ## 4. Other findings
 

@@ -11,7 +11,7 @@ The team used generative AI tools as programming and writing assistants. AI tool
 | Tool | Used by | Used for |
 |---|---|---|
 | Claude Code (Anthropic, Claude Opus models) | Noreen; commits also on Hana's, Nour's and Ali's branches (section 2) | Repository scaffolding and issue set, plan v2 formatting, code review fixes, storage-script fixes, aligning the Docker and MCP stack with `/api/v1`, frontend redesign, ops-script fixes, MCP provider support, latency fixes, failover and guest mode (prepared as patches that Noreen applied and tested), documentation, and these final submission documents |
-| ChatGPT (OpenAI) | Ali (stated in `docs/docker/optimizations.md`); Noreen (stated in `docs/evidence/mcp/live-validation-20261220.md`) | Docker configuration, benchmark procedure and report drafting (Ali); implementation, debugging and review during the MCP work (Noreen); the evidence folder, screenshots and HTML gallery are being prepared with ChatGPT |
+| ChatGPT (OpenAI) | Ali (stated in `docs/docker/optimizations.md`); Noreen (stated in `docs/evidence/mcp/live-validation-20261220.md`) | Docker configuration, benchmark procedure and report drafting (Ali); implementation, debugging and review during the MCP work (Noreen); the evidence gallery and screenshots were prepared with ChatGPT |
 | Other AI assistance, unnamed | Ali | `docs/docker/deployment.md`, `mcp-deployment.md`, `mcp-guide.md`, `mcp-test-results.md` and `test-results.md` each state that AI assistance was used to draft or organize them |
 | LLM inside the product | — | The `/assistant` feature calls an LLM (Gemini free tier in the demo) at run time. This is part of the application, not assistance in writing it |
 

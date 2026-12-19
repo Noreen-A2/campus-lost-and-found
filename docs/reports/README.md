@@ -7,4 +7,4 @@
 | [`requirements-audit.md`](requirements-audit.md) | Noreen | Requirement-by-requirement audit of `main` |
 | [`ai-assistance-declaration.md`](ai-assistance-declaration.md) | Noreen, all members | Evidence-based sections done; member statements to fill in |
 
-The AWS vs Azure report is not part of the team submission: the course clarified that the Azure bonus is an individual assessment.
+The Azure bonus (an individual assessment, per the course) is under consideration and not part of this submission.

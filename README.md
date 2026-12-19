@@ -5,13 +5,15 @@
 
 ## Submission status (20 December 2026)
 
+Both release tags are published: `v1.0-core-aws` (commit `103596e`) and `v1.2-mcp-bonus` (commit `d560bd1`, PR #46).
+
 | Part | Status | Where |
 |------|--------|-------|
-| **Core AWS project** | Deployed on AWS Academy Learner Lab and verified: 28/28 live checks (T1 to T8) and a 40/40 regression after the UI redesign. Tagged `v1.0-core-aws`. | [Technical report](docs/reports/core-technical-report.md), [test results](tests/aws/test-result-tables.md) |
-| **AI Agent & MCP bonus (10 marks)** | Merged to `main` (PR #46). Live-validated over HTTPS from the web assistant, Claude and Codex on 19 to 20 December. Demo video pending. | [Section 6](#6-ai-agent--mcp-bonus), [live validation](docs/evidence/mcp/live-validation-20261220.md) |
-| **Azure bonus** | Not part of this team submission. The course clarified that the Azure bonus is an individual assessment. | — |
+| **Core AWS project** | Deployed on AWS Academy Learner Lab and verified: 28/28 live checks (T1 to T8) and a 40/40 regression after the UI redesign. Tag `v1.0-core-aws`. | [Technical report](docs/reports/core-technical-report.md), [test results](tests/aws/test-result-tables.md) |
+| **AI Agent & MCP bonus (10 marks)** | Merged to `main` (PR #46). Live-validated over HTTPS from the web assistant, Claude and Codex on 19 to 20 December. Tag `v1.2-mcp-bonus`. Four-scene demo video recorded. | [Section 6](#6-ai-agent--mcp-bonus), [live validation](docs/evidence/mcp/live-validation-20261220.md) |
+| **Azure bonus** | Under consideration; not included in this submission. The course clarified that the Azure bonus is an individual assessment. | — |
 
-What is verified and what is still pending is listed in [docs/testing/verification-status.md](docs/testing/verification-status.md).
+The demo video, evidence gallery and final presentation are complete and are submitted separately from this repository. What is verified, what is reported complete, and what is still pending is listed in [docs/testing/verification-status.md](docs/testing/verification-status.md).
 
 ### Submission documents
 

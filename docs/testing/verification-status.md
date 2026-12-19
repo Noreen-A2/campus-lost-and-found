@@ -1,7 +1,9 @@
 # Verification Status: Verified vs Pending
 
 **Baseline:** `main` at `d560bd1` (PR #46 merged), 20 December 2026.
-**Rule:** a check is **Verified** only if there is a log, a test run or a recorded live result. Everything else is **Pending**, with the owner and the exact step to close it. Design intentions are not counted as results.
+**Rule:** a check is **Verified** only if there is a log, a test run or a recorded live result. Work the team reports as done but that is outside the repository is listed as **Reported complete** and is not counted as verified. Everything else is **Pending**, with the owner and the exact step to close it.
+
+**Updated:** 20 December 2026 with the team's status. Release tags read from the remote: `v1.0-core-aws` → `103596e`, `v1.2-mcp-bonus` → `d560bd1`.
 
 ## 1. Verified on live AWS (Noreen, Learner Lab, 19 December 2026)
 
@@ -63,25 +65,30 @@ These checks ran without AWS. They show that the code on `main` behaves as docum
 
 The fresh-clone build needed a sandbox-only proxy certificate to reach PyPI; the repository's `Dockerfile` was not changed.
 
-## 4. Pending
+## 4. Reported complete (outside the repository, not re-checked here)
+
+| Item | Reported by | Note |
+|---|---|---|
+| Four-scene MCP demo video (agent, Claude, Codex, 401) | Noreen, 20 December | Not in the repository. Tool-call visibility and hidden tokens still need the #41 sign-off |
+| Evidence gallery (screenshots and HTML gallery) | Noreen, 20 December | Kept outside `docs/evidence/`, which this PR does not touch |
+| Final presentation | Noreen, 20 December | Outline and demo checklist were prepared in the project files |
+
+## 5. Pending
 
 | Item | Why it is pending | Owner | How to close |
 |---|---|---|---|
-| Four-scene MCP demo video (agent, Claude, Codex, 401) with tokens hidden | Required bonus deliverable; not yet recorded | Jowairya, Noreen | Follow `docs/mcp/four-scene-video-storyboard.md`; show `curl -i https://<domain>/mcp` returning 401 |
 | Live MCP endpoint reachable at demo time | Last recheck returned no response because the lab had stopped | Noreen | Start the lab, run `ec2-restart-and-status.sh` with `DEPLOY_MODE=mcp`, then `curl -fsS https://clf-aiu.duckdns.org/health` |
-| Screenshots, evidence folder and HTML gallery | Being prepared separately (ChatGPT) | Noreen | Review every image and frame for tokens, IPs, account IDs, real names |
-| Final secret and PII pass on images and video (#41) | Images and video not final yet | Nour, Noreen | Repeat section 1 of `docs/security/final-audit.md` after the last merge and the video |
-| Tag `v1.2-mcp-bonus` | Not yet created; `v1.0-core-aws` stays at `b929e12` | Noreen | `git tag -a v1.2-mcp-bonus <final commit> -m "AI Agent & MCP bonus" && git push origin v1.2-mcp-bonus` after the docs patch merges |
+| Final secret and PII sign-off on the video and gallery (#41) | The material is final but the sign-off is not recorded | Nour, Noreen | Check every frame and image for tokens, IPs, account IDs and real names; fill the sign-off table in `docs/security/final-audit.md` |
 | Member AI-use statements | Only members can state their own use | All members | Fill section 4 of `docs/reports/ai-assistance-declaration.md` |
 | Contribution log sign-off | Generated, not yet confirmed by members | Jowairya, Noreen | Each member checks their row |
 | AWS teardown (#43) | Deliberately after grading and any live demo | Noreen | `scripts/aws/ops/aws-teardown.sh`, save its final verification output |
 | Final credit reconciliation | Learner Lab figure is delayed | Noreen, Maryam | Record the final balance in `docs/cost/credit-tracker.md` after teardown |
 | Live load or performance testing | Out of scope | — | Listed as a limitation in the report |
 
-## 5. Not claimed
+## 6. Not claimed
 
 - The least-privilege IAM policy is documented but was not deployed (Learner Lab blocks custom policies).
 - The Docker optimization percentages come from a local prototype, not from EC2.
 - No S3 Gateway Endpoint was deployed.
 - No high availability: one instance, one Availability Zone.
-- Azure bonus: not part of this submission.
+- Azure bonus: under consideration; nothing about it is claimed here.

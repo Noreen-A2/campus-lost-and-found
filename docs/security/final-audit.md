@@ -82,7 +82,7 @@ Pass: `/health` is 200, only the app publishes a port, and no `mcp` or `caddy` c
 | Student IDs | `README.md` team roster (expected) and the author line of Ali's `docs/docker/*.md` files; remove those if the team wants IDs only in the roster |
 | Live MCP domain | `clf-aiu.duckdns.org` appears in the MCP evidence and README; it is public by design and holds no secret |
 | Fresh-clone standalone `docker compose up` | **Pass:** `/health` 200, only `app` publishes a port, no `mcp` or `caddy` container, `/assistant` and `/api/v1` return 404 |
-| Screenshots and videos | **Pending:** being prepared; review before the final sign-off |
+| Screenshots, gallery and video | Reported complete by Noreen on 2026-12-20; **sign-off pending** (not reviewed in this pass) |
 
 ## 4. Sign-off (final pass)
 
