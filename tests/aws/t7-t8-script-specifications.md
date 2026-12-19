@@ -1,6 +1,6 @@
 # T7–T8 Script Specifications (Issue #20)
 
-**Status:** PENDING IMPLEMENTATION. Per issue #20, Jowairya writes and tests the recovery scripts locally and **Noreen executes them** in the Learner Lab; they go under `tests/aws/` (none are written in this pre-implementation package). Backup/restore operations scripts belong to Maryam (#17) and Nour (#9); Jowairya's T8 scripts must call those, not duplicate them.
+**Status:** IMPLEMENTED, NOT RUN. The scripts are in `tests/aws/` (`bash -n` and `shellcheck` clean) but could not be executed locally (they need Docker on EC2, EBS and S3). **Noreen executes them** in the Learner Lab. Backup/restore operations scripts belong to Maryam (#17) and Nour (#9); Jowairya's T8 scripts must call those, not duplicate them.
 
 ## Rules
 Same conventions as `t1-t6-script-specifications.md` (CONTRIBUTING.md §4, incl. `[step]/[ok]/[error]` logs and header comment): `#!/usr/bin/env bash`, `set -euo pipefail`, `infra.env`, timestamped logs, no secrets, `bash -n` + `shellcheck`, non-zero exit on failure. Runs on EC2 or Noreen's session only.
@@ -12,4 +12,4 @@ Same conventions as `t1-t6-script-specifications.md` (CONTRIBUTING.md §4, incl.
 | `t8b_s3_recovery` | T8-B | Call Maryam's `db-restore-from-s3.sh` (#17), then same integrity checks | Re-implement restore logic |
 | `t_seed_marker_data` | Seeding | Create N synthetic reports, write IDs to a local untracked file | Use real names or photos |
 
-Timing format: UTC ISO-8601; durations in seconds. Open question: container names in the final `compose.yaml` (ask Ali); the compose in the repo publishes `127.0.0.1:8000` only, while DEPLOYMENT.md has Noreen switch the app to port 80 in a separate `compose.aws.yaml` — tests must target the deployed host/port.
+Timing format: UTC ISO-8601; durations in seconds. Resolved from the final `compose.yaml` (Ali): app publishes `80:8000`, services are named `app` and `db`, bind mount from `POSTGRES_DATA_PATH`; no `compose.aws.yaml` is needed. Scripts use `docker compose` service names (not container names) and `HEALTH_URL` (default `http://127.0.0.1/health` on EC2). Still open: the method for simulating data loss before T8-B, and the argument list of Maryam's `db-restore-from-s3.sh` (use `RESTORE_ARGS`).
