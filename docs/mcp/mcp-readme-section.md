@@ -1,5 +1,7 @@
 # MCP README Section (DRAFT – issue #40)
 
+> **Superseded.** The final, verified MCP documentation is section 6 of the root [`README.md`](../../README.md). This draft is kept as Jowairya's original #40 work.
+
 **Branch:** `feat/mcp-agent` · **Status:** PENDING IMPLEMENTATION. Drop into README after #36/#38 are verified. Items marked **[PENDING]** are unverified.
 
 ## Campus Lost and Found – AI Agent & MCP (bonus)

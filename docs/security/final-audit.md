@@ -70,6 +70,20 @@ Pass: `/health` is 200, only the app publishes a port, and no `mcp` or `caddy` c
 
 - `feat/networking` commits a review bundle (`network-review.zip`, `network-review-bundle.txt`, `REVIEW-RESULTS.md`, `UPDATE-INSTRUCTIONS.txt`) and duplicate scripts at `scripts/*.sh`. They contain no secrets, but should not reach `main`. Jana / Noreen to decide during review.
 
+## 3a. Automated pass on `main` at `d560bd1` (2026-12-19, Claude, cloud sandbox)
+
+| Check | Result |
+|---|---|
+| gitleaks 8.21.2, history of all branches (163 commits) | 0 findings |
+| gitleaks, working tree | 0 findings |
+| Example files | Placeholders only (`change-me`, blank values, `API_TOKENS_JSON={}`) |
+| `.env` / `infra.env` / keys tracked | None |
+| Emails, phone numbers, account IDs, public IPs in files | Synthetic test values only (`example.com`, documentation IP ranges, `123456789012`) |
+| Student IDs | `README.md` team roster (expected) and the author line of Ali's `docs/docker/*.md` files; remove those if the team wants IDs only in the roster |
+| Live MCP domain | `clf-aiu.duckdns.org` appears in the MCP evidence and README; it is public by design and holds no secret |
+| Fresh-clone standalone `docker compose up` | **Pass:** `/health` 200, only `app` publishes a port, no `mcp` or `caddy` container, `/assistant` and `/api/v1` return 404 |
+| Screenshots and videos | **Pending:** being prepared; review before the final sign-off |
+
 ## 4. Sign-off (final pass)
 
 | Item | Result | Date | By |
