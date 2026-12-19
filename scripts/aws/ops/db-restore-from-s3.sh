@@ -66,7 +66,8 @@ RESTORE_SUCCEEDED=false
 wait_for_health() {
   echo "[step] waiting for /health to return 200"
   for _ in $(seq 1 60); do
-    if curl -fsS --max-time 5 "$HEALTH_URL" >/dev/null; then
+    HTTP_STATUS="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)"
+    if [[ "$HTTP_STATUS" == "200" ]]; then
       echo "[ok] app health check returned 200"
       return 0
     fi
