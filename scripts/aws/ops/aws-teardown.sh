@@ -47,7 +47,7 @@ list_ids() {
 
 # Inventory is restricted to the project's explicit teardown tag.
 mapfile -t INSTANCE_IDS < <(list_ids aws ec2 describe-instances --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" "Name=instance-state-name,Values=pending,running,stopping,stopped" --query 'Reservations[].Instances[].InstanceId')
-mapfile -t VOLUME_IDS < <(list_ids aws ec2 describe-volumes --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Volumes[].VolumeId')
+mapfile -t VOLUME_IDS < <(list_ids aws ec2 describe-volumes --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" "Name=status,Values=creating,available,in-use" --query 'Volumes[].VolumeId')
 mapfile -t SNAPSHOT_IDS < <(list_ids aws ec2 describe-snapshots --region "$AWS_REGION" --owner-ids self --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Snapshots[].SnapshotId')
 mapfile -t VPC_IDS < <(list_ids aws ec2 describe-vpcs --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Vpcs[].VpcId')
 
@@ -71,6 +71,18 @@ echo "EC2 instances: ${#INSTANCE_IDS[@]} ${INSTANCE_IDS[*]:-}"
 echo "EBS volumes: ${#VOLUME_IDS[@]} ${VOLUME_IDS[*]:-}"
 echo "EBS snapshots: ${#SNAPSHOT_IDS[@]} ${SNAPSHOT_IDS[*]:-}"
 echo "Project VPC: ${VPC_ID:-none}"
+if [[ -n "$VPC_ID" ]]; then
+  mapfile -t DRY_SG_IDS < <(list_ids aws ec2 describe-security-groups --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'SecurityGroups[].GroupId')
+  mapfile -t DRY_SUBNET_IDS < <(list_ids aws ec2 describe-subnets --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Subnets[].SubnetId')
+  mapfile -t DRY_ROUTE_TABLE_IDS < <(list_ids aws ec2 describe-route-tables --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'RouteTables[].RouteTableId')
+  mapfile -t DRY_IGW_IDS < <(list_ids aws ec2 describe-internet-gateways --region "$AWS_REGION" --filters "Name=attachment.vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'InternetGateways[].InternetGatewayId')
+  echo "Security groups: ${#DRY_SG_IDS[@]} ${DRY_SG_IDS[*]:-}"
+  echo "Subnets: ${#DRY_SUBNET_IDS[@]} ${DRY_SUBNET_IDS[*]:-}"
+  echo "Route tables: ${#DRY_ROUTE_TABLE_IDS[@]} ${DRY_ROUTE_TABLE_IDS[*]:-}"
+  echo "Internet gateways: ${#DRY_IGW_IDS[@]} ${DRY_IGW_IDS[*]:-}"
+else
+  echo "Security groups, subnets, route tables, Internet gateways: no tagged project VPC"
+fi
 echo "Project S3 bucket: $BUCKET (exists=$BUCKET_EXISTS)"
 if [[ "$MODE" == "--dry-run" ]]; then
   echo "[ok] dry run only; no AWS resources were changed"
@@ -184,6 +196,16 @@ else
 fi
 
 echo
+echo "[step] verifying remaining resources with the project tag"
+REMAINING_RESOURCES="$(aws resourcegroupstaggingapi get-resources --region "$AWS_REGION" --tag-filters Key=Project,Values=campus-lost-and-found --output json)"
+REMAINING_COUNT="$(jq '.ResourceTagMappingList | length' <<< "$REMAINING_RESOURCES")"
+if (( REMAINING_COUNT == 0 )); then
+  echo "[ok] no resources remain tagged Project=campus-lost-and-found"
+else
+  echo "[warning] $REMAINING_COUNT resource(s) remain tagged Project=campus-lost-and-found:"
+  jq -r '.ResourceTagMappingList[] | "  \(.ResourceARN)"' <<< "$REMAINING_RESOURCES"
+fi
+
+echo
 echo "[ok] AWS teardown commands completed"
-echo "Run a final tag-based inventory in $AWS_REGION and record evidence; resolve any remaining tagged resources manually."
 echo "Shared IAM roles and DNS records were not modified."
