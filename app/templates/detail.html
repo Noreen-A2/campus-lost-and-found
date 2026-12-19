@@ -1,50 +1,117 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}{{ report.title }} · Campus Lost &amp; Found{% endblock %}
 {% block content %}
+  <div class="page-top">
+    <a class="back-link" href="/">{{ ui.icon("arrow-left", 16) }}<span>All reports</span></a>
+  </div>
+
   {% if message %}
-    <div class="alert">{{ message }}</div>
+    <div class="alert alert-success" role="status">{{ ui.icon("check-circle", 20) }}<span>{{ message }}</span></div>
   {% endif %}
   {% if error %}
-    <div class="alert alert-error">{{ error }}</div>
+    <div class="alert alert-error" role="alert">{{ ui.icon("alert", 20) }}<span>{{ error }}</span></div>
   {% endif %}
 
-  <div class="card">
-    <div>
-      <span class="badge badge-{{ report.report_type }}">{{ report.report_type }}</span>
-      <span class="badge {% if report.status == 'claimed' %}badge-claimed{% else %}badge-found{% endif %}">
-        {{ report.status }}
-      </span>
+  <article class="detail">
+    <div class="detail-media{% if not report.photo_s3_key %} is-empty{% endif %}">
+      <div class="media-placeholder" aria-hidden="true">
+        {{ ui.icon("image", 44) }}
+        <span>No photo yet</span>
+      </div>
+      {% if report.photo_s3_key %}
+        <img class="detail-photo" src="/reports/{{ report.id }}/photo" alt="{{ report.title }}" onerror="this.remove()" />
+      {% endif %}
     </div>
-    <h2>#{{ report.id }} &mdash; {{ report.title }}</h2>
-    <p class="muted">{{ report.campus_location }} &middot; {{ report.item_date }}</p>
-    <p>{{ report.description }}</p>
-    {% if report.contact_note %}
-      <p><strong>Contact note:</strong> {{ report.contact_note }}</p>
-    {% endif %}
-    {% if report.photo_s3_key %}
-      <img class="detail-photo" src="/reports/{{ report.id }}/photo" alt="{{ report.title }}" />
-    {% endif %}
-  </div>
 
-  <div class="card">
-    <h3>Replace Photo</h3>
-    <form method="post" action="/reports/{{ report.id }}/photo" enctype="multipart/form-data">
-      <label for="replace_code">Edit Code *</label>
-      <input id="replace_code" name="edit_code" type="text" required />
-      <label for="new_photo" style="margin-top:0.6rem;">New JPEG or PNG (max 5 MB) *</label>
-      <input id="new_photo" name="photo" type="file" accept="image/jpeg,image/png" required />
-      <button class="btn" type="submit" style="margin-top:0.75rem;">Upload Replacement</button>
-    </form>
-  </div>
+    <div class="detail-info">
+      <div class="badge-row">
+        {{ ui.type_badge(report.report_type) }}
+        {{ ui.status_badge(report.status) }}
+        <span class="report-id">Report #{{ report.id }}</span>
+      </div>
+      <h1 class="detail-title">{{ report.title }}</h1>
 
-  {% if report.status == "open" %}
-    <div class="card">
-      <h3>Mark as Claimed</h3>
-      <form method="post" action="/reports/{{ report.id }}/claim">
-        <label for="claim_code">Edit Code or Coordinator Code *</label>
-        <input id="claim_code" name="edit_code" type="text" required />
-        <button class="btn" type="submit" style="margin-top:0.75rem;">Mark Claimed</button>
-      </form>
+      <dl class="fact-list">
+        <div class="fact">
+          <dt>{{ ui.icon("pin", 16) }}<span>Location</span></dt>
+          <dd>{{ report.campus_location }}</dd>
+        </div>
+        <div class="fact">
+          <dt>{{ ui.icon("calendar", 16) }}<span>{% if report.report_type == "found" %}Date found{% elif report.report_type == "lost" %}Date lost{% else %}Date{% endif %}</span></dt>
+          <dd>{{ ui.nice_date(report.item_date) }}</dd>
+        </div>
+        {% if report.contact_note %}
+          <div class="fact">
+            <dt>{{ ui.icon("chat", 16) }}<span>Contact</span></dt>
+            <dd>{{ report.contact_note }}</dd>
+          </div>
+        {% endif %}
+      </dl>
+
+      <div class="detail-description">
+        <h2 class="section-label">Description</h2>
+        <p>{{ report.description }}</p>
+      </div>
     </div>
-  {% endif %}
+  </article>
+
+  <section class="manage" aria-labelledby="manage-title">
+    <div class="manage-head">
+      <h2 id="manage-title">Manage this report</h2>
+      <p>Use the edit code you received when the report was created.</p>
+    </div>
+
+    <div class="manage-grid">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-icon">{{ ui.icon("upload", 18) }}</span>
+          <div>
+            <h3>{% if report.photo_s3_key %}Replace photo{% else %}Add a photo{% endif %}</h3>
+            <p>JPEG or PNG, up to 5 MB.</p>
+          </div>
+        </div>
+        <form class="form-stack" method="post" action="/reports/{{ report.id }}/photo" enctype="multipart/form-data">
+          <div class="field">
+            <label for="replace_code" class="required">Edit code</label>
+            <input id="replace_code" name="edit_code" type="text" required autocomplete="off" spellcheck="false" placeholder="8-character code" />
+          </div>
+          <div class="field">
+            <label for="new_photo" class="required">Photo</label>
+            <input id="new_photo" name="photo" type="file" accept="image/jpeg,image/png" required />
+          </div>
+          <button class="btn btn-primary btn-block" type="submit">{{ ui.icon("upload", 16) }}<span>Upload photo</span></button>
+        </form>
+      </div>
+
+      {% if report.status == "open" %}
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-icon panel-icon-accent">{{ ui.icon("check-circle", 18) }}</span>
+            <div>
+              <h3>Mark as claimed</h3>
+              <p>Close the report once the item is back with its owner.</p>
+            </div>
+          </div>
+          <form class="form-stack" method="post" action="/reports/{{ report.id }}/claim">
+            <div class="field">
+              <label for="claim_code" class="required">Edit code or coordinator code</label>
+              <input id="claim_code" name="edit_code" type="text" required autocomplete="off" spellcheck="false" />
+            </div>
+            <button class="btn btn-accent btn-block" type="submit">{{ ui.icon("check", 16) }}<span>Mark as claimed</span></button>
+          </form>
+        </div>
+      {% else %}
+        <div class="panel panel-muted">
+          <div class="panel-head">
+            <span class="panel-icon panel-icon-accent">{{ ui.icon("check-circle", 18) }}</span>
+            <div>
+              <h3>This item has been claimed</h3>
+              <p>The report is closed and no longer shows in open results.</p>
+            </div>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </section>
 {% endblock %}
