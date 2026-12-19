@@ -191,9 +191,14 @@ class FakeSession:
         )
 
 
+GUEST_TOKEN = "tok-readonly-guest-test"
+SEEN_HEADERS: list = []
+
+
 @asynccontextmanager
 async def fake_streamable(url, headers, **_kwargs):
-    assert headers == {"Authorization": TOKEN}
+    assert headers in ({"Authorization": TOKEN}, {"Authorization": f"Bearer {GUEST_TOKEN}"})
+    SEEN_HEADERS.append(headers)
     yield (None, None, lambda: None)
 
 
@@ -474,7 +479,7 @@ def test_timing_logs_contain_no_secrets_or_personal_data(chat, caplog):
     text = "\n".join(r.getMessage() for r in caplog.records if r.name == "uvicorn.error.assistant")
     assert "assistant llm round=1" in text and "assistant llm round=2" in text
     assert "assistant tool name=search_reports status=success duration_ms=" in text
-    assert "assistant request status=200" in text and "reasoning_effort=low" in text
+    assert "assistant request mode=token status=200" in text and "reasoning_effort=low" in text
     for secret in (FAKE_KEY, "tok-student-a-test", "umbrella", "example.com", "5678", "SIG-abc"):
         assert secret not in text
 
@@ -549,3 +554,297 @@ def test_overall_deadline_returns_504_with_completed_steps(chat):
     assert data["trace"][0]["status"] == "success"
     assert len(count) == 2
     assert data["timing"]["total_ms"] < 5000
+
+
+# ------------------------------------------------ provider outage / fallback
+
+OVERLOADED = (500, {"error": {"code": 500, "message": "Internal error", "status": "INTERNAL"}}, {})
+UNAVAILABLE = (503, {"error": {"code": 503, "message": "The model is overloaded.", "status": "UNAVAILABLE"}}, {})
+
+
+def test_provider_5xx_returns_503_with_browse_fallback(chat):
+    make, _ = chat
+    stub = LLMStub([OVERLOADED])
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL), "Where is my blue umbrella?")
+
+    assert response.status_code == 503
+    data = response.json()
+    assert "temporarily unavailable" in data["detail"]
+    assert data["fallback"] == {"label": "Search reports for \u201cumbrella\u201d", "url": "/?q=umbrella"}
+    assert FAKE_KEY not in response.text
+
+
+def test_fallback_model_used_when_primary_overloaded(chat, caplog):
+    make, _ = chat
+    stub = LLMStub([UNAVAILABLE, _tool_turn(), _final("Report 7.")])
+    with caplog.at_level("INFO", logger="uvicorn.error.assistant"):
+        response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_MODEL="gemini-3.8-flash",
+                              LLM_FALLBACK_MODELS="gemini-3.5-flash-lite"))
+
+    assert response.status_code == 200, response.text
+    assert [body["model"] for _, body in stub.requests] == [
+        "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite"]
+    assert len(stub.requests) == 3  # primary not retried before falling back
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "fallback reason=InternalServerError next_model=gemini-3.5-flash-lite" in text
+    assert "fallback_used=True" in text
+
+
+def test_fallback_model_used_on_primary_timeout_and_rate_limit(chat):
+    make, _ = chat
+    seen = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        seen.append(body["model"])
+        if body["model"] == "primary":
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(200, json=_completion({"role": "assistant", "content": "ok"}))
+
+    stub = LLMStub([])
+    stub.handler = handler
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_MODEL="primary", LLM_FALLBACK_MODELS="backup"))
+    assert response.status_code == 200 and seen == ["primary", "backup"]
+
+    quota = (429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED"}}, {"retry-after": "1"})
+    stub = LLMStub([quota, _final("ok")])
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_MODEL="primary", LLM_FALLBACK_MODELS="backup"))
+    assert response.status_code == 200
+    assert [b["model"] for _, b in stub.requests] == ["primary", "backup"]
+
+
+def test_no_model_switch_after_a_tool_has_run(chat):
+    make, _ = chat
+    stub = LLMStub([_tool_turn(), OVERLOADED])
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_MODEL="primary", LLM_FALLBACK_MODELS="backup"))
+
+    assert response.status_code == 503
+    assert [b["model"] for _, b in stub.requests] == ["primary", "primary"]
+    data = response.json()
+    assert "fallback" not in data  # a tool already ran: plain error with the trace
+    assert data["detail"].startswith("The AI provider is temporarily unavailable")
+
+
+def test_bad_key_is_not_a_fallback_case(chat):
+    make, _ = chat
+    bad_key = (400, [{"error": {"code": 400, "message": "Please pass a valid API key"}}], {})
+    stub = LLMStub([bad_key])
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_MODEL="primary", LLM_FALLBACK_MODELS="backup"))
+    assert response.status_code == 502
+    assert len(stub.requests) == 1
+
+
+def test_browse_fallback_keyword_extraction():
+    assert agent._browse_fallback("find my LAPTOP charger please")["url"] == "/?q=charger"
+    assert agent._browse_fallback("help?") == {"label": "Browse all open reports", "url": "/"}
+    assert agent._browse_fallback("<script>x</script> wallet")["url"] == "/?q=script"
+
+
+# ----------------------------------------- model list / per-model reasoning
+
+
+def test_model_list_is_ordered_and_deduplicated():
+    settings = SimpleNamespace(llm_model=" a ", llm_fallback_models="b, a,,c ,b")
+    assert agent._model_list(settings) == ["a", "b", "c"]
+
+
+def test_reasoning_effort_per_model_family():
+    assert agent._reasoning_effort("", True, "gemini-3.5-flash-lite") == "low"
+    assert agent._reasoning_effort("", True, "gemini-2.5-flash") == "none"
+    assert agent._reasoning_effort("", True, "gemma-4") is None
+    assert agent._reasoning_effort("", False, "gpt-4o-mini") is None
+    assert agent._reasoning_effort("high", True, "gemini-2.5-flash") == "high"
+
+
+def test_failover_chain_uses_each_models_reasoning_setting(chat):
+    make, _ = chat
+    stub = LLMStub([OVERLOADED, UNAVAILABLE, _final("ok")])
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_MODEL="gemini-3.8-flash",
+                          LLM_FALLBACK_MODELS="gemini-3.5-flash-lite,gemini-2.5-flash"))
+    assert response.status_code == 200, response.text
+    sent = [(b["model"], b.get("reasoning_effort")) for _, b in stub.requests]
+    assert sent == [("gemini-3.8-flash", "low"), ("gemini-3.5-flash-lite", "low"),
+                    ("gemini-2.5-flash", "none")]
+    for _, body in stub.requests:
+        assert "frequency_penalty" not in body and "presence_penalty" not in body
+
+
+def test_all_models_failing_returns_clean_503(chat):
+    make, _ = chat
+    stub = LLMStub([OVERLOADED, UNAVAILABLE])
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_MODEL="a", LLM_FALLBACK_MODELS="b"),
+                     "my black wallet")
+    assert response.status_code == 503
+    data = response.json()
+    assert "2 models tried" in data["detail"]
+    assert data["fallback"]["url"] == "/?q=wallet"
+    assert FAKE_KEY not in response.text and "tok-student" not in response.text
+
+
+def test_bad_mcp_token_returns_401_before_any_llm_call(chat, monkeypatch):
+    make, _ = chat
+
+    @asynccontextmanager
+    async def rejecting(url, headers, **_kwargs):
+        request = httpx.Request("POST", url)
+        raise httpx.HTTPStatusError("401", request=request,
+                                    response=httpx.Response(401, request=request))
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(agent, "streamablehttp_client", rejecting)
+    stub = LLMStub([])
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_FALLBACK_MODELS="b"))
+    assert response.status_code == 401
+    assert stub.requests == []
+
+
+# ------------------------------------------------------------- guest mode
+
+
+@pytest.fixture
+def guest(chat):
+    make, holder = chat
+    agent.GUEST_LIMITER.hits.clear()
+    SEEN_HEADERS.clear()
+
+    def make_guest(stub, **env):
+        tokens = {GUEST_TOKEN: "readonly", "tok-student-a-test": "student_a"}
+        base = {"ASSISTANT_PUBLIC_READONLY_ENABLED": "true", "API_TOKENS_JSON": json.dumps(tokens),
+                "LLM_BASE_URL": GEMINI_URL}
+        base.update(env)
+        return make(stub, **base)
+
+    yield make_guest
+    agent.GUEST_LIMITER.hits.clear()
+
+
+def _guest_post(client, message="any umbrellas?", ip=None):
+    headers = {"X-Forwarded-For": ip} if ip else {}
+    return client.post("/assistant/guest-chat", json={"message": message}, headers=headers)
+
+
+def test_guest_chat_disabled_by_default(chat):
+    make, _ = chat
+    stub = LLMStub([])
+    client = make(stub)
+    assert _guest_post(client).status_code == 404
+    assert stub.requests == []
+    page = client.get("/assistant").text
+    assert 'data-guest-mode="false"' in page
+
+
+def test_guest_chat_needs_a_readonly_token_on_the_server(guest):
+    stub = LLMStub([])
+    client = guest(stub, API_TOKENS_JSON=json.dumps({"tok-x": "student_a"}))
+    response = _guest_post(client)
+    assert response.status_code == 503 and stub.requests == []
+
+
+def test_guest_chat_uses_server_side_readonly_token_and_read_tools_only(guest):
+    stub = LLMStub([_tool_turn(), _final("Report 7 is open.")])
+    client = guest(stub)
+
+    response = _guest_post(client)
+
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["reply"] == "Report 7 is open." and data["mode"] == "guest-readonly"
+    assert SEEN_HEADERS == [{"Authorization": f"Bearer {GUEST_TOKEN}"}]
+    assert GUEST_TOKEN not in response.text
+    first = stub.requests[0][1]
+    assert [t["function"]["name"] for t in first["tools"]] == ["search_reports"]
+    assert "GUEST MODE" in first["messages"][0]["content"]
+    assert first["messages"][0]["role"] == "system"
+
+    page = client.get("/assistant").text
+    assert 'data-guest-mode="true"' in page and GUEST_TOKEN not in page
+
+
+def test_guest_chat_limits_message_length(guest):
+    stub = LLMStub([])
+    response = _guest_post(guest(stub), "x" * 501)
+    assert response.status_code == 422 and stub.requests == []
+
+
+def test_guest_chat_rate_limited_per_ip_with_retry_after(guest):
+    stub = LLMStub([_final()] * 6)
+    client = guest(stub)
+
+    for _ in range(4):
+        assert _guest_post(client, ip="198.51.100.7").status_code == 200
+    limited = _guest_post(client, ip="198.51.100.7")
+    assert limited.status_code == 429
+    assert 1 <= int(limited.headers["retry-after"]) <= 61
+    assert "fallback" in limited.json()
+    assert _guest_post(client, ip="198.51.100.8").status_code == 200  # other IP still served
+    assert len(stub.requests) == 5  # the limited request never reached the LLM
+
+
+def test_token_chat_still_requires_bearer_when_guest_enabled(guest):
+    stub = LLMStub([])
+    client = guest(stub)
+    response = client.post("/assistant/chat", json={"message": "hi"})
+    assert response.status_code == 401 and stub.requests == []
+
+
+def test_sliding_window_limiter_rules():
+    limiter = agent.SlidingWindowLimiter([("ip", 2, 60.0), ("global", 3, 60.0)])
+    assert limiter.check("a", now=0) is None
+    assert limiter.check("a", now=1) is None
+    assert limiter.check("a", now=2) == pytest.approx(58.0)
+    assert limiter.check("b", now=3) is None
+    assert limiter.check("c", now=4) == pytest.approx(56.0)  # global cap of 3
+    assert limiter.check("a", now=61) is None  # window slid
+
+
+def test_client_ip_prefers_proxy_added_forwarded_for():
+    request = SimpleNamespace(headers={"x-forwarded-for": "1.1.1.1, 203.0.113.9"},
+                              client=SimpleNamespace(host="172.18.0.5"))
+    assert agent._client_ip(request) == "203.0.113.9"
+    request = SimpleNamespace(headers={}, client=SimpleNamespace(host="172.18.0.5"))
+    assert agent._client_ip(request) == "172.18.0.5"
+
+
+# ------------------------------------------------------ report cards / page
+
+
+def test_report_card_whitelists_public_fields_and_validates_id():
+    card = agent._report_card({
+        "id": 7, "title": " Blue umbrella ", "report_type": "found", "status": "open",
+        "campus_location": "Library", "item_date": "2026-12-19",
+        "contact_note": "call 010 1234 5678", "owner_id": "student_a", "description": "x",
+    })
+    assert card == {"id": 7, "url": "/reports/7", "title": "Blue umbrella", "report_type": "found",
+                    "status": "open", "campus_location": "Library", "item_date": "2026-12-19"}
+    for bad in ({"id": True, "title": "x"}, {"id": -1, "title": "x"}, {"id": "7", "title": "x"},
+                {"id": 3, "title": ""}, "not a dict"):
+        assert agent._report_card(bad) is None
+    odd = agent._report_card({"id": 2, "title": "t", "report_type": "<b>", "status": "x",
+                              "item_date": "javascript:1"})
+    assert odd["report_type"] is None and odd["status"] is None and odd["item_date"] is None
+
+
+def test_chat_response_includes_report_cards_without_contact_data(chat):
+    make, _ = chat
+    stub = LLMStub([_tool_turn(), _final("**1 match**\n- Blue umbrella")])
+    data = _post(make(stub, LLM_BASE_URL=GEMINI_URL)).json()
+    assert data["reports"] == [{"id": 7, "url": "/reports/7", "title": "Blue umbrella",
+                                "report_type": None, "status": "open", "campus_location": None,
+                                "item_date": "2026-12-19"}]
+    assert "contact_note" not in json.dumps(data["reports"])
+
+
+def test_assistant_page_uses_site_layout_and_hides_token_in_guest_mode(guest):
+    client = guest(LLMStub([]))
+    page = client.get("/assistant").text
+    assert "/static/styles.css" in page and 'href="/assistant"' in page  # site layout + nav
+    assert '<details class="panel advanced" id="advanced">' in page    # collapsed in guest mode
+    assert 'data-guest-mode="true"' in page and GUEST_TOKEN not in page
+    assert "innerHTML" not in page and "insertAdjacentHTML" not in page
+
+
+def test_assistant_page_token_section_open_when_guest_disabled(chat):
+    make, _ = chat
+    page = make(LLMStub([])).get("/assistant").text
+    assert '<details class="panel advanced" id="advanced" open>' in page
+    assert 'data-guest-mode="false"' in page

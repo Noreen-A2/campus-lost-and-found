@@ -72,8 +72,10 @@ This is the **contract** between areas, taken from the Full Project Plan (sectio
 | `MCP_SERVER_URL` | MCP | `http://mcp:8001/mcp` |
 | `APP_INTERNAL_URL` | MCP | `http://app:8000` |
 | `LLM_API_KEY`, `LLM_MODEL` | MCP | LLM provider for the in-app agent (server-side only) |
-| `LLM_BASE_URL` | MCP | Empty = OpenAI. Gemini: `https://generativelanguage.googleapis.com/v1beta/openai/` with `LLM_MODEL=gemini-3.8-flash`. HTTPS required (http only for localhost mocks) |
+| `LLM_BASE_URL` | MCP | Empty = OpenAI. Gemini: `https://generativelanguage.googleapis.com/v1beta/openai/` with `LLM_MODEL=gemini-3.5-flash-lite`. HTTPS required (http only for localhost mocks) |
 | `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | MCP | Defaults `30` and `1`. Per AI request, capped by the deadline. Only 429 is retried, and only when `Retry-After` fits the deadline; timeouts are never retried |
+| `LLM_FALLBACK_MODELS` | MCP | Optional comma list, e.g. `gemini-3.1-flash-lite`; tried in order if the previous model fails before any tool ran |
+| `ASSISTANT_PUBLIC_READONLY_ENABLED`, `ASSISTANT_GUEST_TOOLS` | MCP | Default `false`; `true` enables tokenless read-only `/assistant/guest-chat` using the server's `readonly` token, rate limited per IP |
 | `LLM_REASONING_EFFORT` | MCP | Empty: `low` for Gemini, not sent for OpenAI. `default` = never send |
 | `ASSISTANT_DEADLINE_SECONDS` | MCP | Default `45`: whole `/assistant/chat` request; returns 504 with the completed steps |
 | `APP_TIMEZONE` | Core + MCP | Default `Africa/Cairo`; report dates later than today here are rejected |

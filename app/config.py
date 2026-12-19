@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     # Strip contact fields, emails and phone numbers from tool output before
     # it is sent to the LLM provider. The UI trace still shows the raw result.
     llm_redact_personal_data: bool = True
+    # Optional comma-separated models on the same provider, tried in order when
+    # the previous one fails (5xx/overload, timeout, 429) before any tool ran.
+    llm_fallback_models: str = ""
+
+    # Optional anonymous read-only web mode: POST /assistant/guest-chat uses the
+    # server-side "readonly" token from API_TOKENS_JSON (never sent to clients).
+    assistant_public_readonly_enabled: bool = False
+    # Tools offered to guests (still enforced by /api/v1 role checks).
+    assistant_guest_tools: str = "search_reports,get_report_details"
 
     model_config = SettingsConfigDict(
         env_file=".env",

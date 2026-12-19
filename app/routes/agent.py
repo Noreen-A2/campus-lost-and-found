@@ -5,16 +5,18 @@ import logging
 import re
 import time
 import httpx
-from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote_plus, urlparse
 
-from fastapi import APIRouter, Header, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from collections import deque
+
+from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from openai import (
     APIConnectionError,
+    APIStatusError,
     APITimeoutError,
     AsyncOpenAI,
     AuthenticationError,
@@ -26,16 +28,12 @@ from openai import (
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
+from app.auth import _load_token_map
 from app.config import get_settings
 
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
-TEMPLATE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "templates"
-    / "assistant.html"
-)
 
 MAX_TOOL_ROUNDS = 5
 MAX_TOOL_CALLS = 10
@@ -74,6 +72,96 @@ IMPORTANT SECURITY RULES:
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+
+
+GUEST_MAX_MESSAGE_CHARS = 500
+GUEST_MAX_ROUNDS = 3
+GUEST_MAX_TOOL_CALLS = 4
+GUEST_SYSTEM_NOTE = """
+GUEST MODE: this user is anonymous and read-only. You can only search and
+view reports. If they ask to create, edit or claim a report, explain that
+they need to sign in with their personal token for that.
+"""
+
+
+class GuestChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=GUEST_MAX_MESSAGE_CHARS)
+
+
+class SlidingWindowLimiter:
+    """Small in-memory sliding-window rate limiter (one uvicorn worker).
+
+    rules: (scope, limit, window_seconds); scope "ip" is per client, "global"
+    is shared. Memory is bounded by max_keys; idle keys are pruned.
+    """
+
+    def __init__(self, rules: list[tuple[str, int, float]], max_keys: int = 5000):
+        self.rules = rules
+        self.max_keys = max_keys
+        self.hits: dict[tuple[str, str, float], deque] = {}
+
+    def check(self, client_key: str, now: float | None = None) -> float | None:
+        """Record a hit and return None, or return seconds to wait if limited."""
+        now = time.monotonic() if now is None else now
+        waits = []
+        buckets = []
+
+        for scope, limit, window in self.rules:
+            key = (scope, client_key if scope == "ip" else "*", window)
+            bucket = self.hits.get(key)
+            if bucket is None:
+                if len(self.hits) >= self.max_keys:
+                    self._prune(now)
+                bucket = self.hits.setdefault(key, deque())
+            while bucket and now - bucket[0] >= window:
+                bucket.popleft()
+            if len(bucket) >= limit:
+                waits.append(window - (now - bucket[0]))
+            buckets.append(bucket)
+
+        if waits:
+            return max(1.0, max(waits))
+        for bucket in buckets:
+            bucket.append(now)
+        return None
+
+    def _prune(self, now: float) -> None:
+        for key in list(self.hits):
+            window = key[2]
+            bucket = self.hits[key]
+            while bucket and now - bucket[0] >= window:
+                bucket.popleft()
+            if not bucket:
+                del self.hits[key]
+        while len(self.hits) >= self.max_keys:  # still full: drop oldest keys
+            del self.hits[next(iter(self.hits))]
+
+
+GUEST_LIMITER = SlidingWindowLimiter([
+    ("ip", 4, 60.0),
+    ("ip", 20, 3600.0),
+    ("global", 10, 60.0),
+])
+
+
+def _client_ip(request: Request) -> str:
+    """Client IP as seen by Caddy.
+
+    Caddy (without trusted_proxies) replaces any client-sent X-Forwarded-For
+    with the real peer address, and in the MCP overlay only Caddy can reach the
+    app. The right-most entry is the address added by the nearest proxy.
+    """
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        last = forwarded.split(",")[-1].strip()
+        if last:
+            return last
+    return request.client.host if request.client else "unknown"
+
+
+def _readonly_token() -> str | None:
+    tokens = sorted(t for t, role in _load_token_map().items() if role == "readonly")
+    return tokens[0] if tokens else None
 
 
 def _find_http_exception(exc: BaseException) -> HTTPException | None:
@@ -303,6 +391,15 @@ def _llm_http_exception(exceptions: list[BaseException]) -> HTTPException | None
                 ),
             )
 
+        if isinstance(error, APIStatusError) and error.status_code >= 500:
+            return HTTPException(
+                status_code=503,
+                detail=(
+                    "The AI provider is temporarily unavailable or overloaded. "
+                    "Please try again in a few minutes."
+                ),
+            )
+
         if isinstance(error, NotFoundError):
             return HTTPException(
                 status_code=502,
@@ -324,6 +421,63 @@ def _llm_http_exception(exceptions: list[BaseException]) -> HTTPException | None
     return None
 
 
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+MAX_REPORT_CARDS = 8
+
+
+def _report_card(item: Any) -> dict[str, Any] | None:
+    """Whitelist the public fields of a report returned by a tool.
+
+    Contact notes, owner IDs and anything else are dropped; the detail link
+    is built here from a validated integer ID, never taken from model text.
+    """
+    if not isinstance(item, dict):
+        return None
+    report_id = item.get("id")
+    title = item.get("title")
+    if isinstance(report_id, bool) or not isinstance(report_id, int) or report_id <= 0:
+        return None
+    if not isinstance(title, str) or not title.strip():
+        return None
+
+    def pick(key: str, allowed: set[str] | None = None, limit: int = 100) -> str | None:
+        value = item.get(key)
+        if not isinstance(value, str):
+            return None
+        value = value.strip()[:limit]
+        if allowed is not None and value not in allowed:
+            return None
+        return value or None
+
+    item_date = pick("item_date", limit=10)
+    return {
+        "id": report_id,
+        "url": f"/reports/{report_id}",
+        "title": title.strip()[:120],
+        "report_type": pick("report_type", {"lost", "found"}),
+        "status": pick("status", {"open", "claimed"}),
+        "campus_location": pick("campus_location"),
+        "item_date": item_date if item_date and _DATE_RE.match(item_date) else None,
+    }
+
+
+def _reports_from_result(result: Any) -> list[dict[str, Any]]:
+    cards = []
+    for content in getattr(result, "content", []) or []:
+        text = getattr(content, "text", None)
+        if not text:
+            continue
+        try:
+            parsed = json.loads(text)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        for item in parsed if isinstance(parsed, list) else [parsed]:
+            card = _report_card(item)
+            if card is not None:
+                cards.append(card)
+    return cards
+
+
 def _get_tool_text(result: Any) -> str:
     parts = []
 
@@ -339,28 +493,81 @@ def _get_tool_text(result: Any) -> str:
     return "\n".join(parts) or "Tool returned no text content."
 
 
-@router.get("")
-async def assistant_page():
-    if not TEMPLATE_PATH.is_file():
-        raise HTTPException(
-            status_code=404,
-            detail="Assistant page not found",
-        )
+@router.get("", response_class=HTMLResponse)
+async def assistant_page(request: Request):
+    # Rendered with the site layout; only a boolean reaches the page, never a token.
+    from app.routes.pages import templates
 
-    return FileResponse(TEMPLATE_PATH)
+    return templates.TemplateResponse(
+        request=request,
+        name="assistant.html",
+        context={"guest_mode": get_settings().assistant_public_readonly_enabled},
+    )
+
+
+_STOPWORDS = {
+    "the", "and", "for", "with", "from", "that", "this", "have", "has", "had",
+    "where", "what", "when", "which", "who", "how", "can", "could", "would",
+    "please", "find", "search", "show", "look", "looking", "lost", "found",
+    "item", "items", "report", "reports", "any", "there", "someone", "anyone",
+    "my", "mine", "your", "you", "near", "around", "today", "yesterday",
+    "help", "need", "want", "seen", "see", "about", "campus",
+}
+
+
+def _model_list(settings: Any) -> list[str]:
+    models: list[str] = []
+    for name in [settings.llm_model, *settings.llm_fallback_models.split(",")]:
+        clean = name.strip()
+        if clean and clean not in models:
+            models.append(clean)
+    return models
+
+
+def _is_provider_outage(error: BaseException) -> bool:
+    """Errors worth trying another model for: overload, timeouts, quota."""
+    if isinstance(error, (APITimeoutError, APIConnectionError, RateLimitError)):
+        return True
+    return isinstance(error, APIStatusError) and error.status_code >= 500
+
+
+def _browse_fallback(message: str) -> dict[str, str]:
+    """A link to the public Browse search, built only from the user's words.
+
+    Used when the AI is unavailable. It needs no token and shows exactly what
+    the public Browse page shows, so authorization and privacy are unchanged.
+    """
+    words = [
+        w for w in re.findall(r"[^\W\d_]{3,}", message.lower())
+        if w not in _STOPWORDS
+    ]
+    keyword = max(words, key=len) if words else ""
+    if not keyword:
+        return {"label": "Browse all open reports", "url": "/"}
+    return {
+        "label": f"Search reports for \u201c{keyword}\u201d",
+        "url": f"/?q={quote_plus(keyword)}",
+    }
 
 
 class AssistantDeadlineExceeded(Exception):
     """Raised when the overall assistant deadline leaves no time for a step."""
 
 
-def _reasoning_effort(raw: str, gemini: bool) -> str | None:
+def _reasoning_effort(raw: str, gemini: bool, model: str = "") -> str | None:
     value = raw.strip().lower()
 
     if value == "default":
         return None
     if not value:
-        return GEMINI_DEFAULT_REASONING_EFFORT if gemini else None
+        if not gemini:
+            return None
+        name = model.lower()
+        if name.startswith("gemini-2.5"):
+            return "none"  # 2.5 models can switch thinking off
+        if name.startswith("gemini-"):
+            return GEMINI_DEFAULT_REASONING_EFFORT  # Gemini 3+/4: lowest common level
+        return None  # e.g. Gemma: leave the provider default
     if value not in REASONING_EFFORTS:
         raise HTTPException(
             status_code=503,
@@ -421,10 +628,11 @@ async def _complete(
             calls = len(choice.message.tool_calls or []) if choice else 0
             logger.info(
                 "assistant llm round=%d attempt=%d status=ok duration_ms=%d "
-                "finish=%s tool_calls=%d %s",
+                "finish=%s tool_calls=%d %s model=%s reasoning_effort=%s",
                 round_no, attempt + 1, _ms(started),
                 getattr(choice, "finish_reason", None), calls,
-                _usage_fields(response),
+                _usage_fields(response), request.get("model"),
+                request.get("reasoning_effort", "provider-default"),
             )
             return response
 
@@ -445,8 +653,9 @@ async def _complete(
 
         except Exception as error:
             logger.info(
-                "assistant llm round=%d attempt=%d status=%s duration_ms=%d",
+                "assistant llm round=%d attempt=%d status=%s duration_ms=%d model=%s",
                 round_no, attempt + 1, type(error).__name__, _ms(started),
+                request.get("model"),
             )
             if isinstance(error, APITimeoutError) and deadline - time.monotonic() < 1.5:
                 # The per-call timeout was cut short by the overall deadline.
@@ -458,27 +667,27 @@ async def _complete(
             timing["llm_outcomes"].append(outcome)
 
 
-@router.post("/chat")
-async def assistant_chat(
-    body: ChatRequest,
-    authorization: str | None = Header(default=None),
-):
-    settings = get_settings()
-
+def _check_llm_config(settings: Any) -> None:
     if not settings.mcp_enabled:
         raise HTTPException(
             status_code=503,
             detail="The AI Assistant is currently disabled.",
         )
 
-    api_key = settings.llm_api_key.strip()
-    model = settings.llm_model.strip()
-
-    if not api_key or not model:
+    if not settings.llm_api_key.strip() or not settings.llm_model.strip():
         raise HTTPException(
             status_code=503,
             detail="LLM_API_KEY or LLM_MODEL is not configured.",
         )
+
+
+@router.post("/chat")
+async def assistant_chat(
+    body: ChatRequest,
+    authorization: str | None = Header(default=None),
+):
+    settings = get_settings()
+    _check_llm_config(settings)
 
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(
@@ -486,9 +695,56 @@ async def assistant_chat(
             detail="A valid Bearer token is required to access MCP tools.",
         )
 
+    return await _handle_chat(body.message, authorization, settings, guest=False)
+
+
+@router.post("/guest-chat")
+async def assistant_guest_chat(body: GuestChatRequest, request: Request):
+    """Anonymous read-only chat. Off unless ASSISTANT_PUBLIC_READONLY_ENABLED."""
+    settings = get_settings()
+
+    if not settings.assistant_public_readonly_enabled:
+        raise HTTPException(status_code=404, detail="Not Found")
+
+    _check_llm_config(settings)
+
+    token = _readonly_token()
+    if token is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Guest mode is not configured on the server.",
+        )
+
+    wait = GUEST_LIMITER.check(_client_ip(request))
+    if wait is not None:
+        logger.info("assistant guest rate_limited retry_after_s=%d", int(wait) + 1)
+        return JSONResponse(
+            status_code=429,
+            content={
+                "detail": (
+                    "Guest assistant limit reached. Please wait a moment, "
+                    "or browse reports directly."
+                ),
+                "fallback": _browse_fallback(body.message),
+            },
+            headers={"Retry-After": str(int(wait) + 1)},
+        )
+
+    return await _handle_chat(body.message, f"Bearer {token}", settings, guest=True)
+
+
+async def _handle_chat(
+    message: str,
+    authorization: str,
+    settings: Any,
+    *,
+    guest: bool,
+):
     base_url = _resolve_base_url(settings.llm_base_url)
     gemini = _is_gemini(base_url)
-    effort = _reasoning_effort(settings.llm_reasoning_effort, gemini)
+    models = _model_list(settings)
+    for name in models:  # validate LLM_REASONING_EFFORT up front
+        _reasoning_effort(settings.llm_reasoning_effort, gemini, name)
     deadline_s = max(1.0, settings.assistant_deadline_seconds)
 
     started = time.monotonic()
@@ -497,10 +753,11 @@ async def assistant_chat(
         "timing": {"llm_ms": [], "llm_outcomes": [], "tool_ms": 0},
         "rounds": 0,
         "tool_calls": 0,
+        "model_used": models[0],
     }
 
     openai_client = AsyncOpenAI(
-        api_key=api_key,
+        api_key=settings.llm_api_key.strip(),
         base_url=base_url,
         timeout=settings.llm_timeout_seconds,
         max_retries=0,  # retries are handled in _complete within the deadline
@@ -510,18 +767,21 @@ async def assistant_chat(
     try:
         async with asyncio.timeout(deadline_s):
             result = await _run_chat(
-                body=body,
+                message=message,
                 authorization=authorization,
                 settings=settings,
                 client=openai_client,
-                model=model,
+                models=models,
                 gemini=gemini,
-                effort=effort,
+                guest=guest,
                 deadline=started + deadline_s,
                 state=state,
             )
         status_code = 200
         result["timing"] = _public_timing(state, started)
+        result["reports"] = list(state.get("reports", {}).values())[:MAX_REPORT_CARDS]
+        if guest:
+            result["mode"] = "guest-readonly"
         return result
 
     except (TimeoutError, AssistantDeadlineExceeded):
@@ -536,21 +796,40 @@ async def assistant_chat(
                 ),
                 "trace": state["trace"],
                 "timing": _public_timing(state, started),
+                **(
+                    {"fallback": _browse_fallback(message)}
+                    if state["tool_calls"] == 0 else {}
+                ),
             },
         )
 
     except HTTPException as exc:
         status_code = exc.status_code
+        # The AI (or MCP) is unavailable before any tool ran: offer the public
+        # Browse search instead of a dead end. Auth/config errors (401, 400)
+        # are returned unchanged.
+        if state["tool_calls"] == 0 and (exc.status_code == 429 or exc.status_code >= 500):
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={
+                    "detail": exc.detail,
+                    "trace": state["trace"],
+                    "timing": _public_timing(state, started),
+                    "fallback": _browse_fallback(message),
+                },
+                headers=exc.headers,
+            )
         raise
 
     finally:
         timing = state["timing"]
         logger.info(
-            "assistant request status=%d rounds=%d tool_calls=%d llm_calls=%d "
-            "llm_ms=%d tool_ms=%d total_ms=%d model=%s reasoning_effort=%s",
-            status_code, state["rounds"], state["tool_calls"],
-            len(timing["llm_ms"]), sum(timing["llm_ms"]), timing["tool_ms"],
-            _ms(started), model, effort or "provider-default",
+            "assistant request mode=%s status=%d rounds=%d tool_calls=%d llm_calls=%d "
+            "llm_ms=%d tool_ms=%d total_ms=%d model=%s fallback_used=%s",
+            "guest" if guest else "token", status_code, state["rounds"],
+            state["tool_calls"], len(timing["llm_ms"]), sum(timing["llm_ms"]),
+            timing["tool_ms"], _ms(started), state["model_used"],
+            state.get("fallback_model_used", False),
         )
         await openai_client.close()
 
@@ -566,16 +845,18 @@ def _public_timing(state: dict[str, Any], started: float) -> dict[str, Any]:
 
 async def _run_chat(
     *,
-    body: ChatRequest,
+    message: str,
     authorization: str,
     settings: Any,
     client: AsyncOpenAI,
-    model: str,
+    models: list[str],
     gemini: bool,
-    effort: str | None,
+    guest: bool,
     deadline: float,
     state: dict[str, Any],
 ) -> dict[str, Any]:
+    max_rounds = GUEST_MAX_ROUNDS if guest else MAX_TOOL_ROUNDS
+    max_tool_calls = GUEST_MAX_TOOL_CALLS if guest else MAX_TOOL_CALLS
     trace = state["trace"]
     timing = state["timing"]
     headers = {"Authorization": authorization}
@@ -593,6 +874,17 @@ async def _run_chat(
 
                 discovered = await session.list_tools()
                 mcp_tools = discovered.tools
+
+                if guest:
+                    # Offer guests only read tools; /api/v1 still enforces the
+                    # readonly role (403 on writes, redacted contact data).
+                    guest_tools = {
+                        name.strip()
+                        for name in settings.assistant_guest_tools.split(",")
+                        if name.strip()
+                    }
+                    mcp_tools = [t for t in mcp_tools if t.name in guest_tools]
+
                 model_tools = _get_openai_tools(mcp_tools)
 
                 if gemini:
@@ -607,16 +899,20 @@ async def _run_chat(
                     )
 
                 allowed_names = {tool.name for tool in mcp_tools}
+                active = 0
                 results_cache: dict[tuple[str, str], tuple[str, str]] = {}
 
                 messages = [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": body.message},
+                    {
+                        "role": "system",
+                        "content": SYSTEM_PROMPT + (GUEST_SYSTEM_NOTE if guest else ""),
+                    },
+                    {"role": "user", "content": message},
                 ]
 
-                while state["rounds"] < MAX_TOOL_ROUNDS:
+                while state["rounds"] < max_rounds:
                     request: dict[str, Any] = {
-                        "model": model,
+                        "model": models[active],
                         "messages": messages,
                         "tools": model_tools,
                         "tool_choice": "auto",
@@ -628,18 +924,60 @@ async def _run_chat(
                     if not gemini:
                         request["parallel_tool_calls"] = False
 
+                    effort = _reasoning_effort(
+                        settings.llm_reasoning_effort, gemini, models[active]
+                    )
                     if effort:
                         request["reasoning_effort"] = effort
+                    state["model_used"] = models[active]
 
-                    response = await _complete(
-                        client,
-                        request,
-                        deadline=deadline,
-                        timeout_cap=settings.llm_timeout_seconds,
-                        max_retries=max(0, settings.llm_max_retries),
-                        round_no=state["rounds"] + 1,
-                        timing=timing,
+                    can_fall_back = (
+                        active + 1 < len(models) and state["tool_calls"] == 0
                     )
+                    timeout_cap = settings.llm_timeout_seconds
+                    if can_fall_back:
+                        # Leave at least half of the remaining time for the fallback.
+                        timeout_cap = min(
+                            timeout_cap, max(1.0, (deadline - time.monotonic()) / 2)
+                        )
+
+                    try:
+                        response = await _complete(
+                            client,
+                            request,
+                            deadline=deadline,
+                            timeout_cap=timeout_cap,
+                            max_retries=0 if can_fall_back else max(0, settings.llm_max_retries),
+                            round_no=state["rounds"] + 1,
+                            timing=timing,
+                        )
+                    except Exception as error:
+                        # Switch models only before any tool has run, so no
+                        # thought signatures or tool results cross models and no
+                        # write is repeated.
+                        if can_fall_back and _is_provider_outage(error):
+                            active += 1
+                            state["fallback_model_used"] = True
+                            logger.info(
+                                "assistant llm fallback reason=%s next_model=%s",
+                                type(error).__name__, models[active],
+                            )
+                            continue
+                        if (
+                            active > 0
+                            and state["tool_calls"] == 0
+                            and _is_provider_outage(error)
+                        ):
+                            # Every configured model failed.
+                            raise HTTPException(
+                                status_code=503,
+                                detail=(
+                                    "The AI service is unavailable right now "
+                                    f"({len(models)} models tried). Please try again "
+                                    "in a few minutes, or browse reports directly."
+                                ),
+                            ) from error
+                        raise
 
                     if not response.choices:
                         raise HTTPException(
@@ -675,7 +1013,7 @@ async def _run_chat(
                     for call, call_id in zip(tool_calls, call_ids):
                         state["tool_calls"] += 1
 
-                        if state["tool_calls"] > MAX_TOOL_CALLS:
+                        if state["tool_calls"] > max_tool_calls:
                             raise HTTPException(
                                 status_code=400,
                                 detail="Maximum tool-call limit reached.",
@@ -748,6 +1086,11 @@ async def _run_chat(
                                 )
 
                                 tool_output = _get_tool_text(result)
+
+                                if not getattr(result, "isError", False):
+                                    reports = state.setdefault("reports", {})
+                                    for card in _reports_from_result(result):
+                                        reports[card["id"]] = card
 
                                 trace_entry["status"] = (
                                     "error"

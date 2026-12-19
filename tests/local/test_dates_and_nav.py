@@ -100,7 +100,7 @@ def test_nav_shows_assistant_only_when_mcp_enabled(make_app):
 def test_assistant_page_links_back_to_browse(make_app):
     page = make_app(MCP_ENABLED="true", API_TOKENS_JSON="{}").get("/assistant").text
     assert 'href="/"' in page
-    assert "CLIENT_TIMEOUT_MS" in page and "Thinking..." in page
+    assert "CLIENT_TIMEOUT_MS" in page and "Thinking…" in page
 
 
 # ------------------------------------------------------------- MCP server

@@ -1,585 +1,427 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}AI Assistant · Campus Lost &amp; Found{% endblock %}
+{% block content %}
+<style>
+  /* Assistant page. Uses the site's tokens from /static/styles.css. */
+  .assistant-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1.5rem; align-items: start; }
+  .chat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 560px; overflow: hidden; }
+  .chat-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); background: var(--surface-alt); }
+  .chat-head h1 { font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; color: var(--navy-900); }
+  .mode-pill { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; font-weight: 600; padding: 0.3rem 0.65rem; border-radius: 999px; background: var(--teal-50); color: var(--teal-700); white-space: nowrap; }
+  .mode-pill.is-token { background: var(--navy-100); color: var(--navy-900); }
+  .chat-log { flex: 1; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.9rem; overflow-y: auto; max-height: 62vh; min-height: 300px; }
+  .bubble { max-width: 85%; padding: 0.75rem 0.95rem; border-radius: var(--radius); font-size: 0.94rem; line-height: 1.55; overflow-wrap: anywhere; }
+  .bubble-user { align-self: flex-end; background: var(--navy-900); color: #fff; border-bottom-right-radius: 4px; }
+  .bubble-bot { align-self: flex-start; background: var(--surface-alt); border: 1px solid var(--border); color: var(--text); border-bottom-left-radius: 4px; }
+  .bubble-error { align-self: flex-start; background: var(--error-bg); border: 1px solid var(--error-border); color: var(--error-text); }
+  .bubble-bot p { margin: 0 0 0.5rem; } .bubble-bot p:last-child { margin-bottom: 0; }
+  .bubble-bot h3, .bubble-bot h4 { font-size: 0.98rem; font-weight: 700; margin: 0.4rem 0 0.35rem; color: var(--navy-900); }
+  .bubble-bot ul, .bubble-bot ol { margin: 0.2rem 0 0.5rem; padding-left: 1.25rem; }
+  .bubble-bot li { margin: 0.15rem 0; }
+  .bubble-bot code { font-family: var(--mono); font-size: 0.85em; background: var(--navy-100); padding: 0.05rem 0.3rem; border-radius: 4px; }
+  .bubble-bot a, .bubble-error a { color: var(--teal-700); font-weight: 600; }
+  .pending { color: var(--muted); font-style: italic; display: flex; align-items: center; gap: 0.55rem; }
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--border-strong); border-top-color: var(--teal-600); border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .result-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.6rem; margin-top: 0.7rem; }
+  .result-card { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.7rem 0.8rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); text-decoration: none; color: var(--text); transition: border-color 0.15s, box-shadow 0.15s; }
+  .result-card:hover, .result-card:focus-visible { border-color: var(--teal-600); box-shadow: var(--shadow-sm); }
+  .result-title { font-weight: 650; font-size: 0.9rem; color: var(--navy-900); }
+  .result-meta { font-size: 0.78rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; }
+  .result-badges { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+  .result-badges .badge { font-size: 0.7rem; }
+  .examples[hidden] { display: none; }
+  .bubble.has-cards { width: 100%; max-width: 100%; }
+  .examples { display: flex; flex-wrap: wrap; gap: 0.45rem; padding: 0 1.25rem 0.8rem; }
+  .example-chip { font: inherit; font-size: 0.82rem; padding: 0.42rem 0.75rem; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--navy-800); cursor: pointer; }
+  .example-chip:hover { border-color: var(--teal-600); color: var(--teal-700); }
+  .composer { display: flex; gap: 0.6rem; padding: 0.9rem 1.25rem 1.1rem; border-top: 1px solid var(--border); }
+  .composer input[type="text"] { flex: 1; }
+  .composer .btn[disabled] { opacity: 0.6; cursor: not-allowed; }
+  .side { display: flex; flex-direction: column; gap: 1rem; }
+  .side .panel h2 { font-size: 0.95rem; font-weight: 700; color: var(--navy-900); margin-bottom: 0.4rem; }
+  .side .panel p { color: var(--muted); font-size: 0.86rem; margin: 0; }
+  .advanced summary, .trace summary { cursor: pointer; font-weight: 600; color: var(--navy-900); font-size: 0.9rem; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .advanced summary::-webkit-details-marker, .trace summary::-webkit-details-marker { display: none; }
+  .advanced > summary::after, .trace > summary::after { content: "+"; color: var(--subtle); font-weight: 700; }
+  .advanced[open] > summary::after, .trace[open] > summary::after { content: "–"; }
+  .advanced-body { margin-top: 0.85rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .advanced-body label { margin-bottom: 0; }
+  .advanced-body input[type="password"] { width: 100%; font: inherit; font-size: 0.92rem; padding: 0.6rem 0.75rem; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+  .advanced-body input[type="password"]:focus { outline: none; border-color: var(--teal-600); box-shadow: 0 0 0 4px var(--focus); }
+  .hint { font-size: 0.78rem; color: var(--subtle); }
+  .trace-summary-meta { font-weight: 500; color: var(--muted); font-size: 0.8rem; margin-left: auto; }
+  .trace-list { list-style: none; margin: 0.7rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+  .trace-step { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+  .trace-step > summary { padding: 0.5rem 0.7rem; font-size: 0.82rem; font-weight: 600; }
+  .trace-step pre { margin: 0; padding: 0.6rem 0.7rem; border-top: 1px solid var(--border); font-family: var(--mono); font-size: 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; background: var(--surface-alt); }
+  .step-status { font-size: 0.72rem; font-weight: 600; padding: 0.12rem 0.45rem; border-radius: 999px; white-space: nowrap; }
+  .step-success { background: var(--success-bg); color: var(--success-text); }
+  .step-error { background: var(--error-bg); color: var(--error-text); }
+  .step-skipped { background: var(--claimed-bg); color: var(--claimed-text); }
+  @media (max-width: 900px) {
+    .assistant-layout { grid-template-columns: 1fr; }
+    .panel-about { display: none; }
+  }
+  @media (max-width: 600px) {
+    .chat-card { min-height: 0; border-radius: var(--radius); }
+    .chat-log { max-height: 58vh; min-height: 240px; padding: 1rem; }
+    .bubble { max-width: 100%; }
+    .composer { padding: 0.75rem 1rem 0.9rem; }
+    .composer input[type="text"] { font-size: 16px; }
+    .composer .btn span { display: none; }
+    .examples { padding: 0 1rem 0.7rem; }
+    .result-cards { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+</style>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Campus Lost & Found - AI Assistant</title>
+<div class="page-top">
+  <a class="back-link" href="/">{{ ui.icon("arrow-left", 16) }}<span>All reports</span></a>
+</div>
 
-    <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
+<div class="assistant-layout" id="assistant-app" data-guest-mode="{{ 'true' if guest_mode else 'false' }}">
+  <section class="chat-card" aria-label="AI Assistant chat">
+    <header class="chat-head">
+      <h1>{{ ui.icon("chat", 18) }}AI Assistant</h1>
+      <span class="mode-pill" id="mode-pill">{{ "Guest · read-only" if guest_mode else "Token required" }}</span>
+    </header>
 
-        body {
-            font-family: Arial, Helvetica, sans-serif;
-            background: #f3f6fb;
-            color: #1e293b;
-            min-height: 100vh;
-            padding: 30px 16px;
-        }
-
-        .container {
-            max-width: 850px;
-            margin: 0 auto;
-        }
-
-        .header {
-            text-align: center;
-            margin-bottom: 25px;
-        }
-
-        .header h1 {
-            color: #173b70;
-            font-size: 28px;
-            margin-bottom: 10px;
-        }
-
-        .header p {
-            color: #64748b;
-            font-size: 15px;
-            line-height: 1.6;
-        }
-
-        .chat-card {
-            background: white;
-            border-radius: 16px;
-            box-shadow: 0 5px 25px rgba(15, 40, 80, 0.08);
-            overflow: hidden;
-            border: 1px solid #e2e8f0;
-        }
-
-        .card-header {
-            background: #173b70;
-            color: white;
-            padding: 18px 22px;
-        }
-
-        .card-header h2 {
-            font-size: 18px;
-            margin-bottom: 5px;
-        }
-
-        .card-header p {
-            font-size: 13px;
-            opacity: 0.85;
-        }
-
-        .chat-content {
-            padding: 22px;
-        }
-
-        .token-section {
-            margin-bottom: 20px;
-        }
-
-        .token-section label {
-            display: block;
-            font-size: 13px;
-            font-weight: bold;
-            margin-bottom: 8px;
-            color: #334155;
-        }
-
-        .token-section input {
-            width: 100%;
-            padding: 12px 14px;
-            border: 1px solid #cbd5e1;
-            border-radius: 9px;
-            font-size: 14px;
-            outline: none;
-        }
-
-        .token-section input:focus,
-        .message-input:focus {
-            border-color: #2563eb;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-        }
-
-        .messages {
-            height: 350px;
-            overflow-y: auto;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 10px;
-            padding: 16px;
-            margin-bottom: 16px;
-        }
-
-        .message {
-            max-width: 85%;
-            padding: 12px 15px;
-            border-radius: 12px;
-            margin-bottom: 12px;
-            line-height: 1.5;
-            font-size: 14px;
-            overflow-wrap: anywhere;
-            white-space: pre-wrap;
-        }
-
-        .message.user {
-            background: #173b70;
-            color: white;
-            margin-left: auto;
-            border-bottom-right-radius: 3px;
-        }
-
-        .message.assistant {
-            background: #e8eef7;
-            color: #1e293b;
-            margin-right: auto;
-            border-bottom-left-radius: 3px;
-        }
-
-        .message.error {
-            background: #fee2e2;
-            color: #991b1b;
-            margin-right: auto;
-        }
-
-        .input-row {
-            display: flex;
-            gap: 10px;
-        }
-
-        .message-input {
-            flex: 1;
-            min-width: 0;
-            padding: 13px 14px;
-            border: 1px solid #cbd5e1;
-            border-radius: 9px;
-            font-size: 14px;
-            outline: none;
-        }
-
-        .send-button {
-            background: #173b70;
-            color: white;
-            border: none;
-            border-radius: 9px;
-            padding: 0 24px;
-            font-size: 14px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: background 0.2s;
-        }
-
-        .send-button:hover {
-            background: #24549a;
-        }
-
-        .send-button:disabled {
-            background: #94a3b8;
-            cursor: not-allowed;
-        }
-
-        .trace-section {
-            margin-top: 25px;
-            border-top: 1px solid #e2e8f0;
-            padding-top: 18px;
-        }
-
-        .trace-section h3 {
-            color: #173b70;
-            font-size: 16px;
-            margin-bottom: 12px;
-        }
-
-        .trace-empty {
-            color: #94a3b8;
-            font-size: 13px;
-        }
-
-        .trace-item {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 9px;
-            padding: 12px;
-            margin-bottom: 10px;
-            font-size: 13px;
-            overflow-wrap: anywhere;
-        }
-
-        .trace-title {
-            font-weight: bold;
-            color: #173b70;
-            margin-bottom: 8px;
-        }
-
-        .trace-details {
-            color: #475569;
-            white-space: pre-wrap;
-            line-height: 1.5;
-        }
-
-        .status-success {
-            color: #15803d;
-        }
-
-        .status-error {
-            color: #dc2626;
-        }
-
-        .message.pending {
-            background: #f1f5f9;
-            color: #475569;
-            font-style: italic;
-        }
-
-        .message.pending::before {
-            content: "";
-            display: inline-block;
-            width: 10px;
-            height: 10px;
-            margin-right: 8px;
-            border: 2px solid #94a3b8;
-            border-top-color: transparent;
-            border-radius: 50%;
-            vertical-align: -1px;
-            animation: spin 0.8s linear infinite;
-        }
-
-        @keyframes spin { to { transform: rotate(360deg); } }
-
-        @media (prefers-reduced-motion: reduce) {
-            .message.pending::before { animation: none; }
-        }
-
-        .send-button:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-        }
-
-        .back-link {
-            display: inline-block;
-            margin-top: 8px;
-            color: inherit;
-            font-size: 14px;
-        }
-
-        .trace-timing {
-            font-size: 12px;
-            color: #64748b;
-            margin-bottom: 8px;
-        }
-
-        .footer {
-            text-align: center;
-            color: #94a3b8;
-            font-size: 12px;
-            margin-top: 20px;
-        }
-
-        @media (max-width: 600px) {
-            body {
-                padding: 15px 10px;
-            }
-
-            .chat-content {
-                padding: 15px;
-            }
-
-            .input-row {
-                flex-direction: column;
-            }
-
-            .send-button {
-                padding: 13px;
-            }
-
-            .messages {
-                height: 320px;
-            }
-        }
-    </style>
-</head>
-
-<body>
-
-    <div class="container">
-
-        <div class="header">
-            <h1>Campus Lost & Found</h1>
-            <p>
-                AI-powered assistant to help students search for
-                lost and found items.
-            </p>
-            <a class="back-link" href="/">&larr; Back to Browse</a>
-        </div>
-
-        <div class="chat-card">
-
-            <div class="card-header">
-                <h2>AI Assistant</h2>
-                <p>Ask questions and perform permitted actions using MCP tools.</p>
-            </div>
-
-            <div class="chat-content">
-
-                <div class="token-section">
-                    <label for="token-input">API Bearer Token</label>
-                    <input
-                        id="token-input"
-                        type="password"
-                        placeholder="Enter your API Bearer Token"
-                        autocomplete="off"
-                    >
-                </div>
-
-                <div class="messages" id="messages" aria-live="polite">
-                    <div class="message assistant">
-                        Hello! I'm your Campus Lost & Found AI Assistant.
-                        How can I help you today?
-                    </div>
-                </div>
-
-                <form id="chat-form">
-                    <div class="input-row">
-                        <input
-                            type="text"
-                            id="message-input"
-                            class="message-input"
-                            placeholder="Ask me about lost or found items..."
-                            maxlength="2000"
-                            required
-                        >
-
-                        <button
-                            type="submit"
-                            class="send-button"
-                            id="send-button"
-                        >
-                            Send
-                        </button>
-                    </div>
-                </form>
-
-                <div class="trace-section">
-                    <h3>Agent Tool Execution Trace</h3>
-
-                    <div id="trace-box">
-                        <p class="trace-empty">
-                            Tool execution details will appear here.
-                        </p>
-                    </div>
-                </div>
-
-            </div>
-        </div>
-
-        <div class="footer">
-            Campus Lost & Found - AI Agent
-        </div>
-
+    <div class="chat-log" id="chat-log" aria-live="polite">
+      <div class="bubble bubble-bot">
+        <p>Hi! I can search lost and found reports and show their details{% if not guest_mode %}. With your token I can also create or claim reports{% endif %}.</p>
+      </div>
     </div>
 
-    <script>
-        const chatForm = document.getElementById("chat-form");
-        const messageInput = document.getElementById("message-input");
-        const tokenInput = document.getElementById("token-input");
-        const sendButton = document.getElementById("send-button");
-        const messages = document.getElementById("messages");
-        const traceBox = document.getElementById("trace-box");
+    <div class="examples" id="examples" aria-label="Example questions">
+      <button type="button" class="example-chip">Find lost umbrellas</button>
+      <button type="button" class="example-chip">Show found items in the Library</button>
+      <button type="button" class="example-chip">Any open reports about a wallet?</button>
+      <button type="button" class="example-chip">Show the details of report 1</button>
+    </div>
 
-        // The server stops at ASSISTANT_DEADLINE_SECONDS (default 45 s) and
-        // returns a 504 with the completed steps. The browser waits a little
-        // longer so that answer normally arrives before this fallback fires.
-        const CLIENT_TIMEOUT_MS = 75000;
-        const TIMEOUT_MESSAGE =
-            "The assistant is taking too long and was stopped. " +
-            "Please try again, or ask a shorter, more specific question.";
+    <form class="composer" id="chat-form" autocomplete="off">
+      <label class="sr-only" for="message-input">Your question</label>
+      <input type="text" id="message-input" placeholder="Ask about a lost or found item…" maxlength="{{ 500 if guest_mode else 2000 }}" required>
+      <button type="submit" class="btn btn-accent" id="send-button">{{ ui.icon("search", 16) }}<span>Ask</span></button>
+    </form>
+  </section>
 
-        function addMessage(text, type) {
-            const message = document.createElement("div");
+  <aside class="side">
+    <div class="panel panel-about">
+      <h2>{{ "Read-only guest mode" if guest_mode else "How it works" }}</h2>
+      <p>
+        {% if guest_mode %}
+        Search and view reports without signing in. Contact details stay hidden. To report an item, use the
+        <a href="/submit">report form</a>.
+        {% else %}
+        The assistant uses the same secure tools as our API. Your access token decides what it may do.
+        {% endif %}
+      </p>
+    </div>
 
-            message.className = `message ${type}`;
-            message.textContent = text;
+    <details class="panel advanced" id="advanced"{% if not guest_mode %} open{% endif %}>
+      <summary>{{ "Advanced access (student / coordinator)" if guest_mode else "Access token" }}</summary>
+      <div class="advanced-body">
+        <label for="token-input">Bearer token</label>
+        <input id="token-input" type="password" placeholder="Paste your personal token" autocomplete="off" spellcheck="false">
+        <span class="hint">Used only for your requests to this site and never stored.{% if guest_mode %} Leave empty to stay in guest mode.{% endif %}</span>
+      </div>
+    </details>
 
-            messages.appendChild(message);
-            messages.scrollTop = messages.scrollHeight;
+    <details class="panel trace" id="trace">
+      <summary><span>Tool activity</span><span class="trace-summary-meta" id="trace-meta">none yet</span></summary>
+      <ol class="trace-list" id="trace-list"></ol>
+    </details>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+
+  const app = document.getElementById("assistant-app");
+  const GUEST_MODE = app.dataset.guestMode === "true";   // boolean only; no token in the page
+  const GUEST_MAX_CHARS = 500;
+  // The server stops at ASSISTANT_DEADLINE_SECONDS (default 45 s) and returns 504
+  // with the completed steps; the browser waits a little longer as a fallback.
+  const CLIENT_TIMEOUT_MS = 75000;
+  const TIMEOUT_MESSAGE = "The assistant is taking too long and was stopped. Please try again, or ask a shorter, more specific question.";
+
+  const log = document.getElementById("chat-log");
+  const form = document.getElementById("chat-form");
+  const input = document.getElementById("message-input");
+  const sendButton = document.getElementById("send-button");
+  const tokenInput = document.getElementById("token-input");
+  const advanced = document.getElementById("advanced");
+  const modePill = document.getElementById("mode-pill");
+  const examples = document.getElementById("examples");
+  const traceList = document.getElementById("trace-list");
+  const traceMeta = document.getElementById("trace-meta");
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // ---------- Safe Markdown: builds DOM nodes with textContent only (no HTML parsing) ----------
+  const REPORT_PATH = /^\/reports\/[1-9]\d{0,9}$/;
+
+  function renderInline(text, parent) {
+    // **bold**, `code`, [label](/reports/N), *italic*, _italic_
+    const pattern = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*([^*\s][^*]*)\*|(?<![\w])_([^_\s][^_]*)_(?![\w]))/g;
+    let last = 0, match;
+    while ((match = pattern.exec(text)) !== null) {
+      if (match.index > last) parent.appendChild(document.createTextNode(text.slice(last, match.index)));
+      if (match[2] !== undefined) parent.appendChild(el("strong", "", match[2]));
+      else if (match[3] !== undefined) parent.appendChild(el("code", "", match[3]));
+      else if (match[4] !== undefined) {
+        if (REPORT_PATH.test(match[5])) {
+          const a = el("a", "", match[4]);
+          a.href = match[5];
+          parent.appendChild(a);
+        } else {
+          parent.appendChild(document.createTextNode(match[4]));  // other links shown as plain text
         }
+      }
+      else if (match[6] !== undefined) parent.appendChild(el("em", "", match[6]));
+      else if (match[7] !== undefined) parent.appendChild(el("em", "", match[7]));
+      last = pattern.lastIndex;
+    }
+    if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+  }
 
-        function addPending() {
-            const pending = document.createElement("div");
-            pending.className = "message assistant pending";
-            pending.setAttribute("role", "status");
-            const started = Date.now();
-            const update = () => {
-                const seconds = Math.floor((Date.now() - started) / 1000);
-                pending.textContent = seconds < 5
-                    ? "Thinking..."
-                    : `Thinking... ${seconds}s (searching reports and preparing an answer)`;
-            };
-            update();
-            const timer = setInterval(update, 1000);
-            messages.appendChild(pending);
-            messages.scrollTop = messages.scrollHeight;
-            return () => { clearInterval(timer); pending.remove(); };
-        }
+  function renderMarkdown(source, container) {
+    const lines = String(source || "").replace(/\r\n?/g, "\n").split("\n");
+    let list = null, listType = null, para = [];
 
-        async function readJson(response) {
-            // Proxies can return an empty or HTML body (e.g. a 502/504 page).
-            const text = await response.text();
-            try {
-                return text ? JSON.parse(text) : {};
-            } catch (_) {
-                return {};
-            }
-        }
+    function flushPara() {
+      if (para.length) {
+        const p = el("p");
+        renderInline(para.join(" "), p);
+        container.appendChild(p);
+        para = [];
+      }
+    }
+    function closeList() { list = null; listType = null; }
 
-        function errorText(status, data) {
-            if (status === 504) {
-                return data.detail || TIMEOUT_MESSAGE;
-            }
-            if (status === 429) {
-                return data.detail ||
-                    "The AI service is busy (rate limit). Please wait a minute and try again.";
-            }
-            return data.detail || `Something went wrong (HTTP ${status}).`;
-        }
+    for (const raw of lines) {
+      const line = raw.trim();
+      let m;
+      if (!line) { flushPara(); closeList(); continue; }
+      if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+        flushPara(); closeList();
+        const h = el(m[1].length <= 2 ? "h3" : "h4");
+        renderInline(m[2], h);
+        container.appendChild(h);
+      } else if ((m = line.match(/^[-*•]\s+(.*)$/)) || (m = line.match(/^\d+[.)]\s+(.*)$/))) {
+        flushPara();
+        const type = /^\d/.test(line) ? "ol" : "ul";
+        if (!list || listType !== type) { list = el(type); listType = type; container.appendChild(list); }
+        const li = el("li");
+        renderInline(m[1], li);
+        list.appendChild(li);
+      } else {
+        closeList();
+        para.push(line);
+      }
+    }
+    flushPara();
+  }
 
-        function renderTrace(trace, timing) {
-            traceBox.replaceChildren();
+  // ---------- Messages ----------
+  function scrollDown() { log.scrollTop = log.scrollHeight; }
 
-            if (timing && typeof timing.total_ms === "number") {
-                const info = document.createElement("p");
-                info.className = "trace-timing";
-                const llm = (timing.llm_ms || []).reduce((a, b) => a + b, 0);
-                info.textContent =
-                    `Total ${(timing.total_ms / 1000).toFixed(1)}s · ` +
-                    `AI ${(llm / 1000).toFixed(1)}s in ${(timing.llm_ms || []).length} step(s) · ` +
-                    `tools ${((timing.tool_ms || 0) / 1000).toFixed(1)}s`;
-                traceBox.appendChild(info);
-            }
+  function addUser(text) { log.appendChild(el("div", "bubble bubble-user", text)); scrollDown(); }
 
-            if (!trace || trace.length === 0) {
-                const empty = document.createElement("p");
-                empty.className = "trace-empty";
-                empty.textContent = "No tools were executed.";
-                traceBox.appendChild(empty);
-                return;
-            }
+  function addBot(markdown, reports) {
+    const bubble = el("div", "bubble bubble-bot");
+    renderMarkdown(markdown, bubble);
+    if (Array.isArray(reports) && reports.length) {
+      bubble.classList.add("has-cards");
+      bubble.appendChild(renderReports(reports));
+    }
+    log.appendChild(bubble);
+    scrollDown();
+  }
 
-            trace.forEach((item, index) => {
-                const card = document.createElement("div");
-                card.className = "trace-item";
+  function addError(text, fallback) {
+    const bubble = el("div", "bubble bubble-error", text);
+    if (fallback && typeof fallback.url === "string" && fallback.url.startsWith("/") && !fallback.url.startsWith("//")) {
+      bubble.appendChild(document.createElement("br"));
+      bubble.appendChild(document.createTextNode("Meanwhile: "));
+      const a = el("a", "", fallback.label || "Browse reports");
+      a.href = fallback.url;
+      bubble.appendChild(a);
+    }
+    log.appendChild(bubble);
+    scrollDown();
+  }
 
-                const heading = document.createElement("div");
-                heading.className = "trace-title";
-                heading.textContent =
-                    `${index + 1}. ${item.tool} - ${item.status}` +
-                    (typeof item.duration_ms === "number" && item.duration_ms > 0
-                        ? ` (${item.duration_ms} ms)` : "");
+  function addPending() {
+    const bubble = el("div", "bubble bubble-bot pending");
+    bubble.setAttribute("role", "status");
+    bubble.appendChild(el("span", "spinner"));
+    const label = el("span", "", "Thinking…");
+    bubble.appendChild(label);
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const s = Math.floor((Date.now() - started) / 1000);
+      label.textContent = s < 4 ? "Thinking…" : `Searching reports… ${s}s`;
+    }, 1000);
+    log.appendChild(bubble);
+    scrollDown();
+    return () => { clearInterval(timer); bubble.remove(); };
+  }
 
-                if (item.status === "success") {
-                    heading.classList.add("status-success");
-                } else if (item.status === "error") {
-                    heading.classList.add("status-error");
-                }
+  // ---------- Report cards: server-whitelisted fields; link rebuilt from the integer id ----------
+  const TYPE_LABEL = { lost: ["badge badge-lost", "Lost"], found: ["badge badge-found", "Found"] };
+  const STATUS_LABEL = { open: ["badge badge-open", "Open"], claimed: ["badge badge-claimed", "Claimed"] };
 
-                const details = document.createElement("div");
-                details.className = "trace-details";
+  function renderReports(reports) {
+    const grid = el("div", "result-cards");
+    for (const r of reports.slice(0, 8)) {
+      if (!r || !Number.isInteger(r.id) || r.id <= 0 || typeof r.title !== "string") continue;
+      const card = el("a", "result-card");
+      card.href = `/reports/${r.id}`;
+      const badges = el("div", "result-badges");
+      if (TYPE_LABEL[r.report_type]) badges.appendChild(el("span", TYPE_LABEL[r.report_type][0], TYPE_LABEL[r.report_type][1]));
+      if (STATUS_LABEL[r.status]) badges.appendChild(el("span", STATUS_LABEL[r.status][0], STATUS_LABEL[r.status][1]));
+      card.appendChild(badges);
+      card.appendChild(el("span", "result-title", r.title));
+      const meta = el("span", "result-meta");
+      meta.appendChild(el("span", "", `#${r.id}`));
+      if (typeof r.campus_location === "string") meta.appendChild(el("span", "", r.campus_location));
+      if (typeof r.item_date === "string") meta.appendChild(el("span", "", r.item_date));
+      card.appendChild(meta);
+      grid.appendChild(card);
+    }
+    return grid;
+  }
 
-                const argumentsText = JSON.stringify(
-                    item.arguments || {},
-                    null,
-                    2
-                );
+  // ---------- Tool trace: compact and collapsible ----------
+  function renderTrace(trace, timing) {
+    traceList.replaceChildren();
+    const steps = Array.isArray(trace) ? trace : [];
+    const parts = [`${steps.length} step${steps.length === 1 ? "" : "s"}`];
+    if (timing && typeof timing.total_ms === "number") parts.push(`${(timing.total_ms / 1000).toFixed(1)}s`);
+    traceMeta.textContent = steps.length ? parts.join(" · ") : "no tools used";
 
-                details.textContent =
-                    `Arguments:\n${argumentsText}\n\n` +
-                    `Result:\n${item.result || "No result available."}`;
+    steps.forEach((step, i) => {
+      const item = el("li");
+      const details = el("details", "trace-step");
+      const summary = el("summary");
+      summary.appendChild(el("span", "", `${i + 1}. ${step.tool}`));
+      const status = String(step.status || "");
+      const cls = ["success", "error", "skipped"].includes(status) ? status : "skipped";
+      const ms = typeof step.duration_ms === "number" && step.duration_ms > 0 ? ` · ${step.duration_ms} ms` : "";
+      summary.appendChild(el("span", `step-status step-${cls}`, status + ms));
+      details.appendChild(summary);
+      details.appendChild(el("pre", "", `Arguments: ${JSON.stringify(step.arguments || {}, null, 2)}\n\nResult:\n${step.result || "—"}`));
+      item.appendChild(details);
+      traceList.appendChild(item);
+    });
+  }
 
-                card.appendChild(heading);
-                card.appendChild(details);
+  // ---------- Mode handling ----------
+  function useGuest() {
+    return GUEST_MODE && !tokenInput.value.trim();
+  }
 
-                traceBox.appendChild(card);
-            });
-        }
+  function refreshMode() {
+    if (!GUEST_MODE) return;
+    const token = !useGuest();
+    modePill.textContent = token ? "Signed in with token" : "Guest · read-only";
+    modePill.classList.toggle("is-token", token);
+    input.maxLength = token ? 2000 : GUEST_MAX_CHARS;
+  }
+  tokenInput.addEventListener("input", refreshMode);
 
-        chatForm.addEventListener("submit", async function(event) {
-            event.preventDefault();
+  async function readJson(response) {
+    const text = await response.text();
+    try { return text ? JSON.parse(text) : {}; } catch (_) { return {}; }
+  }
 
-            const message = messageInput.value.trim();
-            const token = tokenInput.value.trim();
+  function errorText(status, data) {
+    const detail = typeof data.detail === "string" ? data.detail : "";
+    if (status === 504) return detail || TIMEOUT_MESSAGE;
+    if (status === 429) return detail || "The assistant is busy. Please wait a minute and try again.";
+    if (status === 401) return "Your token was not accepted. Check it" + (GUEST_MODE ? ", or clear it to use guest mode." : ".");
+    if (status === 422) return "Please shorten your question and try again.";
+    return detail || `Something went wrong (HTTP ${status}).`;
+  }
 
-            if (!message) {
-                return;
-            }
+  examples.addEventListener("click", (event) => {
+    const chip = event.target.closest(".example-chip");
+    if (!chip) return;
+    input.value = chip.textContent.trim();
+    input.focus();
+  });
 
-            if (!token) {
-                addMessage(
-                    "Please enter your API Bearer Token.",
-                    "error"
-                );
-                tokenInput.focus();
-                return;
-            }
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const message = input.value.trim();
+    const token = tokenInput.value.trim();
+    if (!message) return;
 
-            addMessage(message, "user");
+    const guest = useGuest();
+    if (!guest && !token) {
+      advanced.open = true;
+      addError("Please paste your access token to use the assistant.");
+      tokenInput.focus();
+      return;
+    }
+    if (guest && message.length > GUEST_MAX_CHARS) {
+      addError(`Guest questions are limited to ${GUEST_MAX_CHARS} characters.`);
+      return;
+    }
 
-            messageInput.value = "";
-            messageInput.disabled = true;
-            sendButton.disabled = true;
-            sendButton.textContent = "Working...";
-            const stopPending = addPending();
+    addUser(message);
+    examples.hidden = true;
+    input.value = "";
+    input.disabled = true;
+    sendButton.disabled = true;
+    const stopPending = addPending();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
 
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
+    try {
+      const headers = { "Content-Type": "application/json" };
+      if (!guest) headers["Authorization"] = `Bearer ${token}`;
+      const response = await fetch(guest ? "/assistant/guest-chat" : "/assistant/chat", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ message }),
+        signal: controller.signal,
+      });
+      const data = await readJson(response);
+      stopPending();
 
-            try {
-                const response = await fetch("/assistant/chat", {
-                    method: "POST",
+      if (!response.ok) {
+        addError(errorText(response.status, data), data.fallback);
+        if (data.trace) renderTrace(data.trace, data.timing);
+        return;
+      }
+      addBot(data.reply || "No response received.", data.reports);
+      renderTrace(data.trace, data.timing);
+    } catch (error) {
+      stopPending();
+      addError(error.name === "AbortError" ? TIMEOUT_MESSAGE : "Could not reach the assistant. Check your connection and try again.",
+               { url: "/", label: "Browse all open reports" });
+    } finally {
+      clearTimeout(timeout);
+      input.disabled = false;
+      sendButton.disabled = false;
+      input.focus();
+    }
+  });
 
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${token}`
-                    },
-
-                    body: JSON.stringify({
-                        message: message
-                    }),
-
-                    signal: controller.signal
-                });
-
-                const data = await readJson(response);
-                stopPending();
-
-                if (!response.ok) {
-                    addMessage(`Error: ${errorText(response.status, data)}`, "error");
-                    if (data.trace) {
-                        renderTrace(data.trace, data.timing);
-                    }
-                    return;
-                }
-
-                addMessage(
-                    data.reply || "No response received.",
-                    "assistant"
-                );
-
-                renderTrace(data.trace, data.timing);
-
-            } catch (error) {
-                stopPending();
-                addMessage(
-                    error.name === "AbortError"
-                        ? `Error: ${TIMEOUT_MESSAGE}`
-                        : "Error: Could not reach the assistant. Check your connection and try again.",
-                    "error"
-                );
-            } finally {
-                clearTimeout(timeout);
-                messageInput.disabled = false;
-                sendButton.disabled = false;
-                sendButton.textContent = "Send";
-                messageInput.focus();
-            }
-        });
-    </script>
-
-</body>
-</html>
+  refreshMode();
+})();
+</script>
+{% endblock %}
