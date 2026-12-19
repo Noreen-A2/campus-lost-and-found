@@ -1,0 +1,18 @@
+[step] t4_versioning_claim started 2026-12-19T15:03:20Z
+[step] T4.1 create report with photo, list versions, replace photo, list again
+[ok] create status (got 201)
+[info] versions before: 1 (key reports/86/photo)
+[ok] replace photo (valid edit code) (got 200)
+[info] versions after: 2
+[ok] T4.1 version count +1 (got 2)
+[ok] T4.1 latest version id changed (before Kf0tCo..., after 53P9Jt...)
+[step] T4.2 claim with the report's edit code
+[ok] T4.2 status (got 200)
+[ok] T4.2 status is claimed
+[step] T4.3 claim with COORDINATOR_CODE
+[ok] T4.3 status (got 200)
+[ok] T4.3 status is claimed
+[step] T4.4 wrong coordinator code
+[ok] T4.4 status (got 403)
+[info] reminder: run cleanup-s3-test-objects.sh only for reports/test/; these reports are real synthetic rows (teardown removes them)
+[step] summary: ok=9 error=0 skipped=0

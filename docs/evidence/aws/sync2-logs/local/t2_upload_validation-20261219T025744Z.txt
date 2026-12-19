@@ -1,0 +1,13 @@
+[step] t2_upload_validation started 2026-12-19T02:57:44Z
+[step] T2.1 valid small JPEG accepted
+[ok] T2.1 status (got 201)
+[ok] T2.1 photo served (got 200)
+[step] T2.2 spoofed file (.jpg name, text bytes) rejected
+[ok] T2.2 status (got 400)
+[step] T2.3 oversized (6 MB) rejected
+[ok] T2.3 status (got 413)
+[step] T2.4 exactly 5242880 bytes accepted
+[ok] T2.4 status (got 201)
+[step] T2.5 5242881 bytes rejected
+[ok] T2.5 status (got 413)
+[step] summary: ok=6 error=0 skipped=0

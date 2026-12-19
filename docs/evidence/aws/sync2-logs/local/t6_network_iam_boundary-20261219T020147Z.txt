@@ -1,0 +1,17 @@
+[step] t6_network_iam_boundary started 2026-12-19T02:01:47Z
+[step] T6.1 TCP 5432 from this machine (must be outside AWS)
+[ok] T6.1 5432 refused/timed out
+[step] T6.2 security group inbound rules
+[ok] T6.2 only TCP 80 (public) and TCP 22 (admin /32)
+[step] T6.3 iam:CreateUser denied (test-denied-iam.sh)
+Testing whether iam:CreateUser is denied...
+PASS: iam:CreateUser was denied as expected.
+Redacted AWS response:
+
+aws: [ERROR]: An error occurred (AccessDenied) when calling the CreateUser operation: User: arn:aws:sts::<ACCOUNT_ID>:assumed-role/voclabs/<SESSION_USER> is not authorized to perform: iam:CreateUser on resource: arn:aws:iam::<ACCOUNT_ID>:user/clf-iam-denied-test-<ACCOUNT_ID>53 because no identity-based policy allows the iam:CreateUser action. Go to https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/authorization-details/<REDACTED> for complete details, or call the GetRequestAuthorizationDetails API with the following authorization id: <REDACTED>
+[ok] T6.3 AccessDenied as expected
+[step] T6.4 no NAT Gateway and no Elastic IP
+[ok] T6.4 NAT gateways (got 0)
+[ok] T6.4 Elastic IPs (got 0)
+[info] also run (Jana): scripts/aws/network/boundary-tests.sh and attach its output
+[step] summary: ok=5 error=0 skipped=0

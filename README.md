@@ -31,6 +31,37 @@ Login is **out of scope** for the web MVP. Each report gets an **8-character edi
 
 ---
 
+
+## Core AWS implementation status — 2026-12-19
+
+The core application has been deployed and tested on AWS Academy
+Learner Lab by Noreen.
+
+- All T1-T8 core test scripts passed.
+- Both EBS snapshot and S3 logical database recovery were verified.
+- The updated UI passed 40/40 automated regression checks.
+- The FastAPI and PostgreSQL containers are healthy.
+- Final documentation, evidence review and release approval are pending.
+- Independent non-admin SSH probe source verification remains open.
+
+### Implementation documentation
+
+- [Core technical report](docs/reports/core-technical-report.md)
+- [Architecture diagram](docs/architecture/core-aws-architecture.png)
+- [Editable architecture source](docs/architecture/core-aws-architecture.dot)
+- [Workflow mapping](docs/architecture/workflow-mapping.md)
+- [Architecture decision records](docs/architecture/decisions/)
+- [Test results](tests/aws/test-result-tables.md)
+- [AWS execution evidence](docs/evidence/aws/sync2-logs/)
+- [AWS credit tracker](docs/cost/credit-tracker.md)
+
+### Bonus clarification
+
+The Azure bonus is an individual assessment, as clarified by the
+course instructions. Earlier team-based Azure assignments in the
+planning documents are superseded by this clarification.
+MCP implementation remains separate from the core AWS release.
+
 ## 2. Architecture
 
 ### 2.1 Core AWS (v1.0-core-aws)

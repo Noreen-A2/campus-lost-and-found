@@ -1,0 +1,11 @@
+[step] t1_health_and_create started 2026-12-19T02:57:36Z
+[step] T1.1 GET /health
+[ok] T1.1 /health status (got 200)
+[ok] T1.1 body reports status ok and db ok
+[step] T1.3 create synthetic report via POST /submit (multipart/form-data)
+[ok] T1.3 POST /submit status (got 201)
+[ok] T1.3 report id=8, 8-char edit code shown once (6S******)
+[ok] T1.3 detail page status (got 200)
+[ok] T1.3 detail page renders the title
+[info] created report id=8 (record only the ID as evidence)
+[step] summary: ok=6 error=0 skipped=0
