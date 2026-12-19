@@ -117,7 +117,7 @@ if [[ "$BUCKET_EXISTS" == true ]]; then
   while true; do
     VERSIONS="$(aws s3api list-object-versions --bucket "$BUCKET" --region "$AWS_REGION" --output json)"
     jq -c '{Objects: ([.Versions[]?, .DeleteMarkers[]?] | map({Key: .Key, VersionId: .VersionId}) | .[:1000]), Quiet: true}' <<< "$VERSIONS" > "$DELETE_FILE"
-    OBJECT_COUNT="$(jq 'length' "$DELETE_FILE")"
+    OBJECT_COUNT="$(jq '.Objects | length' "$DELETE_FILE")"
     (( OBJECT_COUNT > 0 )) || break
     DELETE_RESULT="$(aws s3api delete-objects --bucket "$BUCKET" --region "$AWS_REGION" --delete "file://$DELETE_FILE" --output json)"
     ERROR_COUNT="$(jq '.Errors // [] | length' <<< "$DELETE_RESULT")"
