@@ -103,7 +103,7 @@ echo "[step] checking database is ready"
 docker compose exec -T db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null
 
 echo "[step] restoring $BACKUP_KEY in a single transaction"
-docker compose exec -T db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 --single-transaction' < "$DUMP_FILE"
+docker compose exec -T db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 --single-transaction -f -' < "$DUMP_FILE"
 
 echo "[step] verifying restored reports count"
 ACTUAL_COUNT="$(docker compose exec -T db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM reports"' | tr -d '[:space:]')"

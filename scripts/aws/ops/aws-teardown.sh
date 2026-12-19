@@ -38,18 +38,23 @@ if [[ -n "${S3_BUCKET_NAME:-}" && "$S3_BUCKET_NAME" != "$EXPECTED_BUCKET" ]]; th
 fi
 BUCKET="$EXPECTED_BUCKET"
 
-list_ids() {
-  local output
-  output="$("$@" --output text)"
-  [[ -n "$output" && "$output" != "None" ]] || return 0
-  printf '%s\n' "$output" | tr '\t' '\n' | sed '/^None$/d;/^$/d'
+# inventory VAR aws ...: fill the array VAR with the IDs the AWS call prints.
+# A failed call aborts the script, so an error (expired session, missing
+# permission, throttling) is never mistaken for "no resources".
+inventory() {
+  local name="$1" output
+  shift
+  if ! output="$("$@" --output text)"; then
+    fail "AWS inventory call failed ($1 $2 $3); refusing to treat it as an empty list"
+  fi
+  mapfile -t "$name" < <(printf '%s\n' "$output" | tr '\t' '\n' | sed '/^None$/d;/^$/d')
 }
 
 # Inventory is restricted to the project's explicit teardown tag.
-mapfile -t INSTANCE_IDS < <(list_ids aws ec2 describe-instances --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" "Name=instance-state-name,Values=pending,running,stopping,stopped" --query 'Reservations[].Instances[].InstanceId')
-mapfile -t VOLUME_IDS < <(list_ids aws ec2 describe-volumes --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" "Name=status,Values=creating,available,in-use" --query 'Volumes[].VolumeId')
-mapfile -t SNAPSHOT_IDS < <(list_ids aws ec2 describe-snapshots --region "$AWS_REGION" --owner-ids self --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Snapshots[].SnapshotId')
-mapfile -t VPC_IDS < <(list_ids aws ec2 describe-vpcs --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Vpcs[].VpcId')
+inventory INSTANCE_IDS aws ec2 describe-instances --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" "Name=instance-state-name,Values=pending,running,stopping,stopped" --query 'Reservations[].Instances[].InstanceId'
+inventory VOLUME_IDS aws ec2 describe-volumes --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" "Name=status,Values=creating,available,in-use" --query 'Volumes[].VolumeId'
+inventory SNAPSHOT_IDS aws ec2 describe-snapshots --region "$AWS_REGION" --owner-ids self --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Snapshots[].SnapshotId'
+inventory VPC_IDS aws ec2 describe-vpcs --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Vpcs[].VpcId'
 
 if (( ${#VPC_IDS[@]} > 1 )); then
   fail "Found multiple project VPCs in $AWS_REGION; review them manually instead of guessing"
@@ -57,11 +62,23 @@ fi
 VPC_ID="${VPC_IDS[0]:-}"
 
 BUCKET_EXISTS=false
-if aws s3api head-bucket --bucket "$BUCKET" --region "$AWS_REGION" >/dev/null 2>&1; then
+if HEAD_BUCKET_ERROR="$(aws s3api head-bucket --bucket "$BUCKET" --region "$AWS_REGION" 2>&1 >/dev/null)"; then
   BUCKET_PROJECT="$(aws s3api get-bucket-tagging --bucket "$BUCKET" --region "$AWS_REGION" --query "TagSet[?Key=='Project'].Value | [0]" --output text)" || fail "Cannot read project bucket tags"
   BUCKET_TEARDOWN="$(aws s3api get-bucket-tagging --bucket "$BUCKET" --region "$AWS_REGION" --query "TagSet[?Key=='Teardown'].Value | [0]" --output text)" || fail "Cannot read project bucket tags"
   [[ "$BUCKET_PROJECT" == "campus-lost-and-found" && "$BUCKET_TEARDOWN" == "true" ]] || fail "Refusing bucket without expected Project and Teardown tags"
   BUCKET_EXISTS=true
+elif grep -qE '\(404\)|Not Found' <<< "$HEAD_BUCKET_ERROR"; then
+  BUCKET_EXISTS=false
+else
+  fail "Cannot check project bucket $BUCKET (not a 404, so not assuming it is gone): $HEAD_BUCKET_ERROR"
+fi
+
+ENDPOINT_IDS=()
+UNTAGGED_ENDPOINT_COUNT=0
+if [[ -n "$VPC_ID" ]]; then
+  inventory ALL_ENDPOINT_IDS aws ec2 describe-vpc-endpoints --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=vpc-endpoint-state,Values=pendingAcceptance,pending,available,rejected,expired,failed" --query 'VpcEndpoints[].VpcEndpointId'
+  inventory ENDPOINT_IDS aws ec2 describe-vpc-endpoints --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=vpc-endpoint-state,Values=pendingAcceptance,pending,available,rejected,expired,failed" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'VpcEndpoints[].VpcEndpointId'
+  UNTAGGED_ENDPOINT_COUNT=$(( ${#ALL_ENDPOINT_IDS[@]} - ${#ENDPOINT_IDS[@]} ))
 fi
 
 echo "[step] AWS teardown inventory"
@@ -72,10 +89,10 @@ echo "EBS volumes: ${#VOLUME_IDS[@]} ${VOLUME_IDS[*]:-}"
 echo "EBS snapshots: ${#SNAPSHOT_IDS[@]} ${SNAPSHOT_IDS[*]:-}"
 echo "Project VPC: ${VPC_ID:-none}"
 if [[ -n "$VPC_ID" ]]; then
-  mapfile -t DRY_SG_IDS < <(list_ids aws ec2 describe-security-groups --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'SecurityGroups[].GroupId')
-  mapfile -t DRY_SUBNET_IDS < <(list_ids aws ec2 describe-subnets --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Subnets[].SubnetId')
-  mapfile -t DRY_ROUTE_TABLE_IDS < <(list_ids aws ec2 describe-route-tables --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'RouteTables[].RouteTableId')
-  mapfile -t DRY_IGW_IDS < <(list_ids aws ec2 describe-internet-gateways --region "$AWS_REGION" --filters "Name=attachment.vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'InternetGateways[].InternetGatewayId')
+  inventory DRY_SG_IDS aws ec2 describe-security-groups --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'SecurityGroups[].GroupId'
+  inventory DRY_SUBNET_IDS aws ec2 describe-subnets --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Subnets[].SubnetId'
+  inventory DRY_ROUTE_TABLE_IDS aws ec2 describe-route-tables --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'RouteTables[].RouteTableId'
+  inventory DRY_IGW_IDS aws ec2 describe-internet-gateways --region "$AWS_REGION" --filters "Name=attachment.vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'InternetGateways[].InternetGatewayId'
   echo "Security groups: ${#DRY_SG_IDS[@]} ${DRY_SG_IDS[*]:-}"
   echo "Subnets: ${#DRY_SUBNET_IDS[@]} ${DRY_SUBNET_IDS[*]:-}"
   echo "Route tables: ${#DRY_ROUTE_TABLE_IDS[@]} ${DRY_ROUTE_TABLE_IDS[*]:-}"
@@ -83,12 +100,20 @@ if [[ -n "$VPC_ID" ]]; then
 else
   echo "Security groups, subnets, route tables, Internet gateways: no tagged project VPC"
 fi
+echo "VPC endpoints (tagged): ${#ENDPOINT_IDS[@]} ${ENDPOINT_IDS[*]:-}"
+if (( UNTAGGED_ENDPOINT_COUNT > 0 )); then
+  echo "[warning] $UNTAGGED_ENDPOINT_COUNT VPC endpoint(s) in the project VPC lack the project teardown tags; they are never deleted and will block VPC deletion"
+fi
 echo "Project S3 bucket: $BUCKET (exists=$BUCKET_EXISTS)"
 if [[ "$MODE" == "--dry-run" ]]; then
   echo "[ok] dry run only; no AWS resources were changed"
   echo "Review the inventory, save any required final backup/evidence, then coordinate execution with Noreen."
   echo "To execute: bash scripts/aws/ops/aws-teardown.sh --execute"
   exit 0
+fi
+
+if (( UNTAGGED_ENDPOINT_COUNT > 0 )); then
+  fail "Untagged VPC endpoints found in $VPC_ID; remove or tag them manually first. Nothing was deleted"
 fi
 
 echo
@@ -105,7 +130,7 @@ if (( ${#INSTANCE_IDS[@]} > 0 )); then
 fi
 
 echo "[step] refreshing EBS volume inventory after instance termination"
-mapfile -t VOLUME_IDS < <(list_ids aws ec2 describe-volumes --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" "Name=status,Values=creating,available,in-use" --query 'Volumes[].VolumeId')
+inventory VOLUME_IDS aws ec2 describe-volumes --region "$AWS_REGION" --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" "Name=status,Values=creating,available,in-use" --query 'Volumes[].VolumeId'
 for volume_id in "${VOLUME_IDS[@]}"; do
   state="$(aws ec2 describe-volumes --region "$AWS_REGION" --volume-ids "$volume_id" --query 'Volumes[0].State' --output text)"
   [[ "$state" == "available" ]] || fail "Volume $volume_id is '$state', not available; refusing to detach/delete it"
@@ -115,7 +140,7 @@ for volume_id in "${VOLUME_IDS[@]}"; do
 done
 echo "[ok] tagged available EBS volumes deleted"
 
-mapfile -t SNAPSHOT_IDS < <(list_ids aws ec2 describe-snapshots --region "$AWS_REGION" --owner-ids self --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Snapshots[].SnapshotId')
+inventory SNAPSHOT_IDS aws ec2 describe-snapshots --region "$AWS_REGION" --owner-ids self --filters "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Snapshots[].SnapshotId'
 for snapshot_id in "${SNAPSHOT_IDS[@]}"; do
   echo "[step] deleting tagged EBS snapshot $snapshot_id"
   aws ec2 delete-snapshot --region "$AWS_REGION" --snapshot-id "$snapshot_id"
@@ -148,26 +173,25 @@ else
 fi
 
 if [[ -n "$VPC_ID" ]]; then
-  mapfile -t ENDPOINT_IDS < <(list_ids aws ec2 describe-vpc-endpoints --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" --query 'VpcEndpoints[].VpcEndpointId')
   if (( ${#ENDPOINT_IDS[@]} > 0 )); then
-    echo "[step] deleting VPC endpoints"
+    echo "[step] deleting tagged VPC endpoints ${ENDPOINT_IDS[*]}"
     aws ec2 delete-vpc-endpoints --region "$AWS_REGION" --vpc-endpoint-ids "${ENDPOINT_IDS[@]}" >/dev/null
     for _ in $(seq 1 30); do
-      remaining="$(aws ec2 describe-vpc-endpoints --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" --query 'length(VpcEndpoints[?State!=`deleted`])' --output text)"
+      remaining="$(aws ec2 describe-vpc-endpoints --region "$AWS_REGION" --vpc-endpoint-ids "${ENDPOINT_IDS[@]}" --query 'length(VpcEndpoints[?State!=`deleted`])' --output text 2>/dev/null || echo 0)"
       [[ "$remaining" == "0" ]] && break
       sleep 2
     done
   fi
 
-  mapfile -t SG_IDS < <(list_ids aws ec2 describe-security-groups --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'SecurityGroups[].GroupId')
+  inventory SG_IDS aws ec2 describe-security-groups --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'SecurityGroups[].GroupId'
   for sg_id in "${SG_IDS[@]}"; do
     echo "[step] deleting tagged security group $sg_id"
     aws ec2 delete-security-group --region "$AWS_REGION" --group-id "$sg_id"
   done
 
-  mapfile -t ROUTE_TABLE_IDS < <(list_ids aws ec2 describe-route-tables --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'RouteTables[].RouteTableId')
+  inventory ROUTE_TABLE_IDS aws ec2 describe-route-tables --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'RouteTables[].RouteTableId'
   for route_table_id in "${ROUTE_TABLE_IDS[@]}"; do
-    mapfile -t ASSOCIATION_IDS < <(list_ids aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$route_table_id" --query 'RouteTables[0].Associations[?Main!=`true`].RouteTableAssociationId')
+    inventory ASSOCIATION_IDS aws ec2 describe-route-tables --region "$AWS_REGION" --route-table-ids "$route_table_id" --query 'RouteTables[0].Associations[?Main!=`true`].RouteTableAssociationId'
     for association_id in "${ASSOCIATION_IDS[@]}"; do
       aws ec2 disassociate-route-table --region "$AWS_REGION" --association-id "$association_id"
     done
@@ -175,14 +199,14 @@ if [[ -n "$VPC_ID" ]]; then
     aws ec2 delete-route-table --region "$AWS_REGION" --route-table-id "$route_table_id"
   done
 
-  mapfile -t IGW_IDS < <(list_ids aws ec2 describe-internet-gateways --region "$AWS_REGION" --filters "Name=attachment.vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'InternetGateways[].InternetGatewayId')
+  inventory IGW_IDS aws ec2 describe-internet-gateways --region "$AWS_REGION" --filters "Name=attachment.vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'InternetGateways[].InternetGatewayId'
   for igw_id in "${IGW_IDS[@]}"; do
     echo "[step] detaching and deleting tagged internet gateway $igw_id"
     aws ec2 detach-internet-gateway --region "$AWS_REGION" --internet-gateway-id "$igw_id" --vpc-id "$VPC_ID"
     aws ec2 delete-internet-gateway --region "$AWS_REGION" --internet-gateway-id "$igw_id"
   done
 
-  mapfile -t SUBNET_IDS < <(list_ids aws ec2 describe-subnets --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Subnets[].SubnetId')
+  inventory SUBNET_IDS aws ec2 describe-subnets --region "$AWS_REGION" --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Project,Values=campus-lost-and-found" "Name=tag:Teardown,Values=true" --query 'Subnets[].SubnetId'
   for subnet_id in "${SUBNET_IDS[@]}"; do
     echo "[step] deleting tagged subnet $subnet_id"
     aws ec2 delete-subnet --region "$AWS_REGION" --subnet-id "$subnet_id"
@@ -197,15 +221,28 @@ fi
 
 echo
 echo "[step] verifying remaining resources with the project tag"
-REMAINING_RESOURCES="$(aws resourcegroupstaggingapi get-resources --region "$AWS_REGION" --tag-filters Key=Project,Values=campus-lost-and-found --output json)"
-REMAINING_COUNT="$(jq '.ResourceTagMappingList | length' <<< "$REMAINING_RESOURCES")"
-if (( REMAINING_COUNT == 0 )); then
-  echo "[ok] no resources remain tagged Project=campus-lost-and-found"
-else
-  echo "[warning] $REMAINING_COUNT resource(s) remain tagged Project=campus-lost-and-found:"
-  jq -r '.ResourceTagMappingList[] | "  \(.ResourceARN)"' <<< "$REMAINING_RESOURCES"
+VERIFY_ATTEMPTS="${TEARDOWN_VERIFY_ATTEMPTS:-6}"
+REMAINING_COUNT=-1
+for attempt in $(seq 1 "$VERIFY_ATTEMPTS"); do
+  REMAINING_RESOURCES="$(aws resourcegroupstaggingapi get-resources --region "$AWS_REGION" --tag-filters Key=Project,Values=campus-lost-and-found --output json)" ||
+    fail "Tag verification call failed; teardown is NOT confirmed"
+  REMAINING_COUNT="$(jq '.ResourceTagMappingList | length' <<< "$REMAINING_RESOURCES")"
+  [[ "$REMAINING_COUNT" =~ ^[0-9]+$ ]] || fail "Could not read the tag verification result; teardown is NOT confirmed"
+  (( REMAINING_COUNT == 0 )) && break
+  if (( attempt < VERIFY_ATTEMPTS )); then
+    echo "[info] $REMAINING_COUNT tagged resource(s) still listed (attempt $attempt/$VERIFY_ATTEMPTS); the tagging API can lag after deletes, retrying in 10 s"
+    sleep 10
+  fi
+done
+
+if (( REMAINING_COUNT > 0 )); then
+  echo "[error] $REMAINING_COUNT resource(s) remain tagged Project=campus-lost-and-found:" >&2
+  jq -r '.ResourceTagMappingList[] | "  \(.ResourceARN)"' <<< "$REMAINING_RESOURCES" >&2
+  echo "[error] AWS teardown is NOT complete. Review the resources above, then re-run this script." >&2
+  exit 1
 fi
 
+echo "[ok] no resources remain tagged Project=campus-lost-and-found"
 echo
-echo "[ok] AWS teardown commands completed"
+echo "[ok] AWS teardown completed and verified"
 echo "Shared IAM roles and DNS records were not modified."
