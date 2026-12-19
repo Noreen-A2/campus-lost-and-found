@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
 from app.database import init_db
-from app.routes import health, pages
+from app.routes import api, health, pages
 
 APP_DIR = Path(__file__).resolve().parent
 
@@ -37,6 +37,8 @@ def create_app() -> FastAPI:
     app.include_router(pages.router)
 
     if settings.mcp_enabled:
+        app.include_router(api.router)
+
         agent_module = "app.routes.agent"  # Implemented by Maryam in #37
         try:
             agent = importlib.import_module(agent_module)

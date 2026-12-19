@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.models import Report
 from app.storage import PhotoNotFoundError, StorageBackend
 from app.validation import (
+    campus_today,
     generate_edit_code,
     hash_edit_code,
     verify_claim_authorization,
@@ -104,6 +105,11 @@ def create_report(
     title_clean = _clean_required(title, "Title", 120)
     desc_clean = _clean_required(description, "Description", 2000)
     loc_clean = _clean_required(campus_location, "Campus location", 100)
+
+    if item_date is None:
+        raise ReportValidationError("Date is required.")
+    if item_date > campus_today():
+        raise ReportValidationError("Date cannot be in the future.")
 
     note_clean: Optional[str] = None
     if contact_note and contact_note.strip():

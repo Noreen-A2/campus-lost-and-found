@@ -1,0 +1,19 @@
+Date: 2026-12-19
+Operator: Noreen
+Environment: Local WSL
+Provider: Gemini API
+Model: gemini-3.8-flash
+Data: Synthetic test report only
+
+Offline tests: 13 passed, 1 deprecation warning
+
+[ok] tool call: search_reports {"keyword":"blue umbrella"}
+[ok] Tool call ID present
+[ok] Thought signature present
+[ok] Final answer correctly identified synthetic report 101
+[ok] Multi-step tool round trip accepted by the provider
+
+RESULT: PASS
+
+Previous model (gemini-3.6-flash):
+Provider timeout followed by internal server error.

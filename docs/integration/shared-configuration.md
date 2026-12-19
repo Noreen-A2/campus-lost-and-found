@@ -71,8 +71,16 @@ This is the **contract** between areas, taken from the Full Project Plan (sectio
 | `MCP_ENABLED` | MCP | Default `false`; `true` enables `/assistant` |
 | `MCP_SERVER_URL` | MCP | `http://mcp:8001/mcp` |
 | `APP_INTERNAL_URL` | MCP | `http://app:8000` |
-| `LLM_API_KEY`, `LLM_MODEL` | MCP | LLM provider for the in-app agent |
-| `API_TOKENS_JSON` | MCP | Bearer token → role map: `readonly`, `student_a`, `student_b`, `coordinator` |
+| `LLM_API_KEY`, `LLM_MODEL` | MCP | LLM provider for the in-app agent (server-side only) |
+| `LLM_BASE_URL` | MCP | Empty = OpenAI. Gemini: `https://generativelanguage.googleapis.com/v1beta/openai/` with `LLM_MODEL=gemini-3.5-flash-lite`. HTTPS required (http only for localhost mocks) |
+| `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | MCP | Defaults `30` and `1`. Per AI request, capped by the deadline. Only 429 is retried, and only when `Retry-After` fits the deadline; timeouts are never retried |
+| `LLM_FALLBACK_MODELS` | MCP | Optional comma list, e.g. `gemini-3.1-flash-lite`; tried in order if the previous model fails before any tool ran |
+| `ASSISTANT_PUBLIC_READONLY_ENABLED`, `ASSISTANT_GUEST_TOOLS` | MCP | Default `false`; `true` enables tokenless read-only `/assistant/guest-chat` using the server's `readonly` token, rate limited per IP |
+| `LLM_REASONING_EFFORT` | MCP | Empty: `low` for Gemini, not sent for OpenAI. `default` = never send |
+| `ASSISTANT_DEADLINE_SECONDS` | MCP | Default `45`: whole `/assistant/chat` request; returns 504 with the completed steps |
+| `APP_TIMEZONE` | Core + MCP | Default `Africa/Cairo`; report dates later than today here are rejected |
+| `LLM_REDACT_PERSONAL_DATA` | MCP | Default `true`: contact notes, emails and phone numbers are removed from tool output sent to the LLM |
+| `API_TOKENS_JSON` | MCP | Bearer token → role map (`readonly`, `student_a`, `student_b`, `coordinator`); assign **exactly one token per role** |
 
 ### 4.2 Scripts (`infra.env`, from [`infra.env.example`](../../infra.env.example))
 
@@ -92,7 +100,7 @@ Region, AZ, CIDRs, admin IP /32, instance/volume/bucket IDs, DuckDNS domain and 
 | `photo_s3_key` | `VARCHAR(255)` | `reports/{id}/photo` (same key on replace → new version) |
 | `photo_content_type` | `VARCHAR(50)` | `image/jpeg` or `image/png` |
 | `edit_code_hash` | `VARCHAR(64)` | SHA-256 of the 8-character edit code |
-| `owner_id` | `VARCHAR(64)` | `NULL` for web posts; token's user ID for MCP posts |
+| `owner_id` | `VARCHAR(64)` | `NULL` for web posts; token's role/user ID for MCP posts (redacted for the `readonly` token) |
 | `status` | `VARCHAR(16)` | `open` (server default) or `claimed` (enforced by `CHECK` constraint `ck_reports_status`) |
 | `created_at`, `updated_at` | `TIMESTAMPTZ` | UTC; server default `now()`, `updated_at` refreshed by the app on update |
 
@@ -122,12 +130,12 @@ Upload rules: stream at most `MAX_UPLOAD_MB` (413 above), magic-byte check for J
 
 ### 6.2 Scoped JSON API (MCP bonus)
 
-`Authorization: Bearer <token>` required. 401 for missing/invalid token, 403 for unauthorized writes or cross-user edits.
+Mounted only when `MCP_ENABLED=true`. `Authorization: Bearer <token>` required. 401 for missing/invalid token, 403 for unauthorized writes or cross-user edits. Assign **exactly one token per role** in `API_TOKENS_JSON` — `owner_id` is stored as the role name, so issuing two tokens with the same role would share report ownership.
 
 | Method | Path | Roles |
 |--------|------|-------|
-| GET | `/api/v1/reports` | all (contact note redacted for `readonly`) |
-| GET | `/api/v1/reports/{id}` | all |
+| GET | `/api/v1/reports` | all (`contact_note` and `owner_id` redacted for `readonly`) |
+| GET | `/api/v1/reports/{id}` | all (`contact_note` and `owner_id` redacted for `readonly`) |
 | POST | `/api/v1/reports` | `student_a`, `student_b`, `coordinator` (sets `owner_id`) |
 | POST | `/api/v1/reports/{id}/claim` | owner or `coordinator` |
 
