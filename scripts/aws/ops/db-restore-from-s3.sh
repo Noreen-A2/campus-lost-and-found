@@ -34,8 +34,10 @@ if [[ -z "$BACKUP_KEY" ]]; then
     | sort_by(.LastModified) | last | .Key // empty
   ' <<< "$OBJECTS")"
 fi
-[[ "$BACKUP_KEY" == "$S3_BACKUP_PREFIX"db-????????T??????Z.sql ]] || { echo "[error] no valid backup found or invalid backup key: $BACKUP_KEY" >&2; exit 1; }
-[[ "$BACKUP_KEY" != *".."* && "$BACKUP_KEY" != /* ]] || { echo "[error] unsafe S3 key" >&2; exit 1; }
+[[ "$BACKUP_KEY" =~ ^backups/db-[0-9]{8}T[0-9]{6}Z\.sql$ ]] || {
+  echo "[error] no valid backup found or invalid backup key: $BACKUP_KEY" >&2
+  exit 1
+}
 
 echo "[step] verifying selected backup"
 aws s3api head-object --bucket "$S3_BUCKET_NAME" --key "$BACKUP_KEY" --region "$AWS_REGION" >/dev/null

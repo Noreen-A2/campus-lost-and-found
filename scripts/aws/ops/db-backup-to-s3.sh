@@ -19,7 +19,7 @@ source "$CONFIG_FILE"
 S3_BACKUP_PREFIX="${S3_BACKUP_PREFIX#/}"
 [[ "$S3_BACKUP_PREFIX" == */ ]] || S3_BACKUP_PREFIX+="/"
 [[ "$S3_BACKUP_PREFIX" == "backups/" ]] || { echo "[error] S3_BACKUP_PREFIX must be backups/" >&2; exit 1; }
-for cmd in aws docker; do command -v "$cmd" >/dev/null 2>&1 || { echo "[error] $cmd is required" >&2; exit 1; }; done
+for cmd in aws docker jq; do command -v "$cmd" >/dev/null 2>&1 || { echo "[error] $cmd is required" >&2; exit 1; }; done
 cd "$REPO_ROOT"
 docker compose config --services | grep -Fxq db || { echo "[error] compose service db not found" >&2; exit 1; }
 
