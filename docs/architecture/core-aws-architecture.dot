@@ -55,7 +55,7 @@ digraph CampusLostFound {
               fillcolor="#dcfce7"];
 
           subgraph cluster_ec2 {
-            label="EC2 t3.micro | Ubuntu 24.04\n1 GiB RAM | IMDSv2 required, hop limit 2\nDynamic public IPv4\nDynamic public IPv4";
+            label="EC2 t3.micro | Ubuntu 24.04\n1 GiB RAM | IMDSv2 required, hop limit 2\nDynamic public IPv4";
             color="#ea580c";
             style="rounded";
 
@@ -69,10 +69,10 @@ digraph CampusLostFound {
               color="#2563eb";
               style="rounded";
 
-              app [label="FastAPI / Uvicorn\nPython 3.12-slim\nPort 8000 | Non-root UID 10001\n256 MiB memory limit\nRestart: unless-stopped\nRestart: unless-stopped",
+              app [label="FastAPI / Uvicorn\nPython 3.12-slim\nPort 8000 | Non-root UID 10001\n256 MiB memory limit\nRestart: unless-stopped",
                    fillcolor="#dbeafe"];
 
-              db [label="PostgreSQL 16 Alpine\nPort 5432 | Internal only\n384 MiB memory limit\nRestart: unless-stopped\nRestart: unless-stopped",
+              db [label="PostgreSQL 16 Alpine\nPort 5432 | Internal only\n384 MiB memory limit\nRestart: unless-stopped",
                   fillcolor="#dbeafe"];
 
               app -> db [label="SQL / TCP 5432"];
@@ -96,7 +96,7 @@ digraph CampusLostFound {
     role [label="LabInstanceProfile\nLabRole temporary credentials",
           fillcolor="#fef3c7"];
 
-    s3 [label="Private Amazon S3 bucket\nBlock Public Access | Versioning\nSSE-S3 | TLS-only\nNoncurrent versions expire after 30 days\nNoncurrent versions expire after 30 days\nreports/{id}/photo\nbackups/db-<timestamp>.sql",
+    s3 [label="Private Amazon S3 bucket\nBlock Public Access | Versioning\nSSE-S3 | TLS-only\nNoncurrent versions expire after 30 days\nreports/{id}/photo\nbackups/db-<timestamp>.sql",
         fillcolor="#dcfce7"];
 
     snap [label="Encrypted EBS snapshots\nPoint-in-time block backup",
