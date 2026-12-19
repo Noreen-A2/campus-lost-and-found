@@ -405,3 +405,147 @@ def test_mcp_disabled_needs_no_llm_configuration(monkeypatch):
     assert not any(path.startswith("/api/v1") for path in paths)
     response = TestClient(app).post("/assistant/chat", json={"message": "hi"})
     assert response.status_code == 404
+
+
+# ------------------------------------------- latency, deadline and retries
+
+
+def _final(text="Done."):
+    return (200, _completion({"role": "assistant", "content": text}), {})
+
+
+def _tool_turn(keyword="umbrella", signature="SIG-abc"):
+    turn = json.loads(json.dumps(TOOL_CALL_TURN))
+    turn["tool_calls"][0]["function"]["arguments"] = json.dumps({"keyword": keyword})
+    turn["tool_calls"][0]["extra_content"]["google"]["thought_signature"] = signature
+    return (200, _completion(turn, "tool_calls"), {})
+
+
+def _post(client, message="find my umbrella"):
+    return client.post("/assistant/chat", json={"message": message},
+                       headers={"Authorization": TOKEN})
+
+
+def test_gemini_sends_low_reasoning_effort_by_default(chat):
+    make, _ = chat
+    stub = LLMStub([_final()])
+    assert _post(make(stub, LLM_BASE_URL=GEMINI_URL)).status_code == 200
+    assert stub.requests[0][1]["reasoning_effort"] == "low"
+
+
+def test_reasoning_effort_override_and_default_keyword(chat):
+    make, _ = chat
+    stub = LLMStub([_final()])
+    assert _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_REASONING_EFFORT="medium")).status_code == 200
+    assert stub.requests[0][1]["reasoning_effort"] == "medium"
+
+    stub = LLMStub([_final()])
+    assert _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_REASONING_EFFORT="default")).status_code == 200
+    assert "reasoning_effort" not in stub.requests[0][1]
+
+    stub = LLMStub([])
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_REASONING_EFFORT="turbo"))
+    assert response.status_code == 503 and stub.requests == []
+
+
+def test_openai_gets_no_reasoning_effort_unless_configured(chat):
+    make, _ = chat
+    stub = LLMStub([_final()])
+    assert _post(make(stub, LLM_MODEL="gpt-4o-mini")).status_code == 200
+    assert "reasoning_effort" not in stub.requests[0][1]
+    assert stub.requests[0][1]["parallel_tool_calls"] is False
+
+
+def test_response_includes_timings_per_step(chat):
+    make, _ = chat
+    stub = LLMStub([_tool_turn(), _final("Report 7.")])
+    data = _post(make(stub, LLM_BASE_URL=GEMINI_URL)).json()
+    assert len(data["timing"]["llm_ms"]) == 2
+    assert data["timing"]["total_ms"] >= 0 and "tool_ms" in data["timing"]
+    assert isinstance(data["trace"][0]["duration_ms"], int)
+
+
+def test_timing_logs_contain_no_secrets_or_personal_data(chat, caplog):
+    make, _ = chat
+    stub = LLMStub([_tool_turn(), _final("Report 7.")])
+    with caplog.at_level("INFO", logger="uvicorn.error.assistant"):
+        assert _post(make(stub, LLM_BASE_URL=GEMINI_URL), "find my umbrella").status_code == 200
+
+    text = "\n".join(r.getMessage() for r in caplog.records if r.name == "uvicorn.error.assistant")
+    assert "assistant llm round=1" in text and "assistant llm round=2" in text
+    assert "assistant tool name=search_reports status=success duration_ms=" in text
+    assert "assistant request status=200" in text and "reasoning_effort=low" in text
+    for secret in (FAKE_KEY, "tok-student-a-test", "umbrella", "example.com", "5678", "SIG-abc"):
+        assert secret not in text
+
+
+def test_duplicate_tool_call_is_not_sent_to_mcp_twice(chat):
+    make, _ = chat
+    stub = LLMStub([_tool_turn(signature="S1"), _tool_turn(signature="S2"), _final("Report 7.")])
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL))
+
+    assert response.status_code == 200, response.text
+    assert FakeSession.calls == [("search_reports", {"keyword": "umbrella"})]
+    trace = response.json()["trace"]
+    assert [t["status"] for t in trace] == ["success", "skipped"]
+    third = stub.requests[2][1]["messages"]
+    assert "DUPLICATE CALL" in third[-1]["content"]
+    # Both thought signatures are still replayed.
+    signatures = [m["tool_calls"][0]["extra_content"]["google"]["thought_signature"]
+                  for m in third if m.get("tool_calls")]
+    assert signatures == ["S1", "S2"]
+
+
+def test_timeout_is_not_retried(chat):
+    make, _ = chat
+    attempts = []
+
+    def handler(request):
+        attempts.append(1)
+        raise httpx.ReadTimeout("slow", request=request)
+
+    stub = LLMStub([])
+    stub.handler = handler
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_MAX_RETRIES="3"))
+
+    assert response.status_code == 504
+    assert len(attempts) == 1
+
+
+def test_rate_limit_not_retried_when_wait_exceeds_deadline(chat):
+    make, _ = chat
+    body = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED"}}
+    stub = LLMStub([(429, body, {"retry-after": "60"}), _final()])
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, LLM_MAX_RETRIES="2",
+                          ASSISTANT_DEADLINE_SECONDS="45"))
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "60"
+    assert len(stub.requests) == 1
+
+
+def test_overall_deadline_returns_504_with_completed_steps(chat):
+    import asyncio
+
+    make, _ = chat
+    scripted = [_tool_turn()]
+    count = []
+
+    async def handler(request):
+        count.append(1)
+        if scripted:
+            status, body, headers = scripted.pop(0)
+            return httpx.Response(status, json=body, headers=headers)
+        await asyncio.sleep(10)  # second Gemini call hangs
+        return httpx.Response(200, json=_completion({"role": "assistant", "content": "late"}))
+
+    stub = LLMStub([])
+    stub.handler = handler
+    response = _post(make(stub, LLM_BASE_URL=GEMINI_URL, ASSISTANT_DEADLINE_SECONDS="1.5"))
+
+    assert response.status_code == 504
+    data = response.json()
+    assert "did not finish within 1 seconds" in data["detail"]
+    assert data["trace"][0]["tool"] == "search_reports"
+    assert data["trace"][0]["status"] == "success"
+    assert len(count) == 2
+    assert data["timing"]["total_ms"] < 5000

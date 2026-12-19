@@ -73,7 +73,10 @@ This is the **contract** between areas, taken from the Full Project Plan (sectio
 | `APP_INTERNAL_URL` | MCP | `http://app:8000` |
 | `LLM_API_KEY`, `LLM_MODEL` | MCP | LLM provider for the in-app agent (server-side only) |
 | `LLM_BASE_URL` | MCP | Empty = OpenAI. Gemini: `https://generativelanguage.googleapis.com/v1beta/openai/` with `LLM_MODEL=gemini-3.8-flash`. HTTPS required (http only for localhost mocks) |
-| `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | MCP | Defaults `60` and `2`; the SDK retries 429/5xx with backoff, then `/assistant/chat` returns 429 with `Retry-After` |
+| `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | MCP | Defaults `30` and `1`. Per AI request, capped by the deadline. Only 429 is retried, and only when `Retry-After` fits the deadline; timeouts are never retried |
+| `LLM_REASONING_EFFORT` | MCP | Empty: `low` for Gemini, not sent for OpenAI. `default` = never send |
+| `ASSISTANT_DEADLINE_SECONDS` | MCP | Default `45`: whole `/assistant/chat` request; returns 504 with the completed steps |
+| `APP_TIMEZONE` | Core + MCP | Default `Africa/Cairo`; report dates later than today here are rejected |
 | `LLM_REDACT_PERSONAL_DATA` | MCP | Default `true`: contact notes, emails and phone numbers are removed from tool output sent to the LLM |
 | `API_TOKENS_JSON` | MCP | Bearer token → role map (`readonly`, `student_a`, `student_b`, `coordinator`); assign **exactly one token per role** |
 

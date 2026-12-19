@@ -222,3 +222,23 @@ def test_t4_server_side_validation_and_not_found(api_client):
     # Non-existent report -> 404
     assert api_client.get("/api/v1/reports/999999", headers=_auth("tok-readonly-test")).status_code == 404
     assert api_client.post("/api/v1/reports/999999/claim", headers=_auth("tok-coordinator-test")).status_code == 404
+
+
+def test_api_rejects_future_item_date_and_accepts_today(api_client):
+    from datetime import timedelta
+
+    from app.validation import campus_today
+
+    payload = {
+        "report_type": "found",
+        "title": "Synthetic future-date check",
+        "description": "Synthetic",
+        "campus_location": "Main Library",
+    }
+    future = dict(payload, item_date=(campus_today() + timedelta(days=1)).isoformat())
+    response = api_client.post("/api/v1/reports", headers=_auth("tok-student-a-test"), json=future)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Date cannot be in the future."
+
+    today = dict(payload, item_date=campus_today().isoformat())
+    assert api_client.post("/api/v1/reports", headers=_auth("tok-student-a-test"), json=today).status_code == 201

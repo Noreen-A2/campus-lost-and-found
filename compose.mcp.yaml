@@ -28,6 +28,7 @@ services:
     environment:
       APP_INTERNAL_URL: http://app:8000
       API_TOKENS_JSON: ${API_TOKENS_JSON:?Missing API tokens}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Africa/Cairo}
 
     depends_on:
       app:

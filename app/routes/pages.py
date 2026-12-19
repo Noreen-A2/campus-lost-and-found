@@ -22,14 +22,19 @@ from app.services.reports import (
     replace_report_photo,
 )
 from app.storage import PhotoNotFoundError, StorageBackend, get_storage
+from app.config import get_settings
 from app.validation import (
     InvalidImageError,
     UploadTooLargeError,
+    campus_today,
     validate_and_read_image,
 )
 
 router = APIRouter(tags=["reports"])
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
+# Callables so tests and settings changes are picked up per request.
+templates.env.globals["mcp_enabled"] = lambda: get_settings().mcp_enabled
+templates.env.globals["campus_today"] = lambda: campus_today().isoformat()
 
 
 def _wants_html(request: Request) -> bool:

@@ -1,7 +1,9 @@
 import hashlib
 import hmac
 import secrets
+from datetime import date, datetime, timezone
 from typing import Optional, Tuple
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from starlette.datastructures import UploadFile
 
@@ -9,6 +11,15 @@ from app.config import get_settings
 
 CHUNK_SIZE = 64 * 1024  # 64 KB chunks
 EDIT_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # omits 0/O and 1/I
+
+
+def campus_today() -> date:
+    """Today's date in the campus time zone (APP_TIMEZONE, default Africa/Cairo)."""
+    try:
+        tz = ZoneInfo(get_settings().app_timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = timezone.utc
+    return datetime.now(tz).date()
 
 
 class UploadTooLargeError(ValueError):

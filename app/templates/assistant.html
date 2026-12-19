@@ -222,6 +222,49 @@
             color: #dc2626;
         }
 
+        .message.pending {
+            background: #f1f5f9;
+            color: #475569;
+            font-style: italic;
+        }
+
+        .message.pending::before {
+            content: "";
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            margin-right: 8px;
+            border: 2px solid #94a3b8;
+            border-top-color: transparent;
+            border-radius: 50%;
+            vertical-align: -1px;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        @media (prefers-reduced-motion: reduce) {
+            .message.pending::before { animation: none; }
+        }
+
+        .send-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-top: 8px;
+            color: inherit;
+            font-size: 14px;
+        }
+
+        .trace-timing {
+            font-size: 12px;
+            color: #64748b;
+            margin-bottom: 8px;
+        }
+
         .footer {
             text-align: center;
             color: #94a3b8;
@@ -263,6 +306,7 @@
                 AI-powered assistant to help students search for
                 lost and found items.
             </p>
+            <a class="back-link" href="/">&larr; Back to Browse</a>
         </div>
 
         <div class="chat-card">
@@ -284,7 +328,7 @@
                     >
                 </div>
 
-                <div class="messages" id="messages">
+                <div class="messages" id="messages" aria-live="polite">
                     <div class="message assistant">
                         Hello! I'm your Campus Lost & Found AI Assistant.
                         How can I help you today?
@@ -339,6 +383,14 @@
         const messages = document.getElementById("messages");
         const traceBox = document.getElementById("trace-box");
 
+        // The server stops at ASSISTANT_DEADLINE_SECONDS (default 45 s) and
+        // returns a 504 with the completed steps. The browser waits a little
+        // longer so that answer normally arrives before this fallback fires.
+        const CLIENT_TIMEOUT_MS = 75000;
+        const TIMEOUT_MESSAGE =
+            "The assistant is taking too long and was stopped. " +
+            "Please try again, or ask a shorter, more specific question.";
+
         function addMessage(text, type) {
             const message = document.createElement("div");
 
@@ -349,8 +401,58 @@
             messages.scrollTop = messages.scrollHeight;
         }
 
-        function renderTrace(trace) {
+        function addPending() {
+            const pending = document.createElement("div");
+            pending.className = "message assistant pending";
+            pending.setAttribute("role", "status");
+            const started = Date.now();
+            const update = () => {
+                const seconds = Math.floor((Date.now() - started) / 1000);
+                pending.textContent = seconds < 5
+                    ? "Thinking..."
+                    : `Thinking... ${seconds}s (searching reports and preparing an answer)`;
+            };
+            update();
+            const timer = setInterval(update, 1000);
+            messages.appendChild(pending);
+            messages.scrollTop = messages.scrollHeight;
+            return () => { clearInterval(timer); pending.remove(); };
+        }
+
+        async function readJson(response) {
+            // Proxies can return an empty or HTML body (e.g. a 502/504 page).
+            const text = await response.text();
+            try {
+                return text ? JSON.parse(text) : {};
+            } catch (_) {
+                return {};
+            }
+        }
+
+        function errorText(status, data) {
+            if (status === 504) {
+                return data.detail || TIMEOUT_MESSAGE;
+            }
+            if (status === 429) {
+                return data.detail ||
+                    "The AI service is busy (rate limit). Please wait a minute and try again.";
+            }
+            return data.detail || `Something went wrong (HTTP ${status}).`;
+        }
+
+        function renderTrace(trace, timing) {
             traceBox.replaceChildren();
+
+            if (timing && typeof timing.total_ms === "number") {
+                const info = document.createElement("p");
+                info.className = "trace-timing";
+                const llm = (timing.llm_ms || []).reduce((a, b) => a + b, 0);
+                info.textContent =
+                    `Total ${(timing.total_ms / 1000).toFixed(1)}s · ` +
+                    `AI ${(llm / 1000).toFixed(1)}s in ${(timing.llm_ms || []).length} step(s) · ` +
+                    `tools ${((timing.tool_ms || 0) / 1000).toFixed(1)}s`;
+                traceBox.appendChild(info);
+            }
 
             if (!trace || trace.length === 0) {
                 const empty = document.createElement("p");
@@ -367,7 +469,9 @@
                 const heading = document.createElement("div");
                 heading.className = "trace-title";
                 heading.textContent =
-                    `${index + 1}. ${item.tool} - ${item.status}`;
+                    `${index + 1}. ${item.tool} - ${item.status}` +
+                    (typeof item.duration_ms === "number" && item.duration_ms > 0
+                        ? ` (${item.duration_ms} ms)` : "");
 
                 if (item.status === "success") {
                     heading.classList.add("status-success");
@@ -417,8 +521,13 @@
             addMessage(message, "user");
 
             messageInput.value = "";
+            messageInput.disabled = true;
             sendButton.disabled = true;
-            sendButton.textContent = "Sending...";
+            sendButton.textContent = "Working...";
+            const stopPending = addPending();
+
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
 
             try {
                 const response = await fetch("/assistant/chat", {
@@ -431,15 +540,20 @@
 
                     body: JSON.stringify({
                         message: message
-                    })
+                    }),
+
+                    signal: controller.signal
                 });
 
-                const data = await response.json();
+                const data = await readJson(response);
+                stopPending();
 
                 if (!response.ok) {
-                    throw new Error(
-                        data.detail || "Something went wrong."
-                    );
+                    addMessage(`Error: ${errorText(response.status, data)}`, "error");
+                    if (data.trace) {
+                        renderTrace(data.trace, data.timing);
+                    }
+                    return;
                 }
 
                 addMessage(
@@ -447,14 +561,19 @@
                     "assistant"
                 );
 
-                renderTrace(data.trace);
+                renderTrace(data.trace, data.timing);
 
             } catch (error) {
+                stopPending();
                 addMessage(
-                    `Error: ${error.message}`,
+                    error.name === "AbortError"
+                        ? `Error: ${TIMEOUT_MESSAGE}`
+                        : "Error: Could not reach the assistant. Check your connection and try again.",
                     "error"
                 );
             } finally {
+                clearTimeout(timeout);
+                messageInput.disabled = false;
                 sendButton.disabled = false;
                 sendButton.textContent = "Send";
                 messageInput.focus();

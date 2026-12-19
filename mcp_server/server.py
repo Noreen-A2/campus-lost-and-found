@@ -3,8 +3,9 @@ import logging
 import httpx
 import uvicorn
 
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Literal, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from mcp.server.fastmcp import FastMCP, Context
 from auth import BearerAuthMiddleware
 
@@ -25,6 +26,15 @@ mcp = FastMCP(
     stateless_http=True,
     json_response=True
 )
+
+
+def campus_today() -> date:
+    """Today in the campus time zone; must match the app's APP_TIMEZONE."""
+    try:
+        tz = ZoneInfo(os.getenv("APP_TIMEZONE", "Africa/Cairo"))
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = timezone.utc
+    return datetime.now(tz).date()
 
 
 async def api_request(
@@ -128,7 +138,15 @@ async def create_report(
     """Create a new lost or found report.
 
     item_date is the date the item was lost or found (YYYY-MM-DD).
+    It cannot be in the future.
     """
+
+    if item_date > campus_today():
+        # Fail fast with a clear tool error; the API enforces the same rule.
+        raise ValueError(
+            f"item_date {item_date.isoformat()} is in the future; "
+            f"use today ({campus_today().isoformat()}) or an earlier date."
+        )
 
     data = {
         "title": title,

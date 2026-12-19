@@ -24,6 +24,9 @@
       </a>
       <nav class="nav-links" aria-label="Main">
         <a class="nav-link{% if path == '/' or path.startswith('/reports') %} is-active{% endif %}" href="/"{% if path == '/' %} aria-current="page"{% endif %}>Browse</a>
+        {% if mcp_enabled() %}
+        <a class="nav-link" href="/assistant" data-testid="nav-assistant">AI Assistant</a>
+        {% endif %}
         <a class="btn btn-accent btn-sm{% if path == '/submit' %} is-active{% endif %}" href="/submit" aria-label="Report an item"{% if path == '/submit' %} aria-current="page"{% endif %}>
           {{ ui.icon("plus", 16) }}<span>Report an item</span>
         </a>

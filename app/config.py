@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     local_storage_dir: str = "/tmp/uploads"
     max_upload_mb: int = 5
     coordinator_code: str = ""
+    # Campus time zone: report dates later than "today" here are rejected.
+    app_timezone: str = "Africa/Cairo"
 
     aws_region: str = "us-east-1"
     s3_bucket_name: str = ""
@@ -25,9 +27,17 @@ class Settings(BaseSettings):
     # Empty = OpenAI's default endpoint. Any OpenAI-compatible endpoint works,
     # e.g. Gemini: https://generativelanguage.googleapis.com/v1beta/openai/
     llm_base_url: str = ""
-    llm_timeout_seconds: float = 60.0
-    # SDK retries on 429/5xx/timeouts with exponential backoff (honours Retry-After).
-    llm_max_retries: int = 2
+    # Per LLM request; always capped by the remaining assistant deadline.
+    llm_timeout_seconds: float = 30.0
+    # Only 429 rate limits are retried (honouring Retry-After), and only when
+    # the wait fits inside the deadline. Timeouts are never retried.
+    llm_max_retries: int = 1
+    # Empty = "low" for Gemini (fastest level gemini-3.8-flash accepts), and
+    # not sent for OpenAI. "default" = never send. Or: none|minimal|low|medium|high|xhigh.
+    llm_reasoning_effort: str = ""
+    # Whole /assistant/chat request (all LLM rounds + MCP calls). Keep it below
+    # any proxy timeout; the UI waits a little longer than this.
+    assistant_deadline_seconds: float = 45.0
     # Strip contact fields, emails and phone numbers from tool output before
     # it is sent to the LLM provider. The UI trace still shows the raw result.
     llm_redact_personal_data: bool = True
