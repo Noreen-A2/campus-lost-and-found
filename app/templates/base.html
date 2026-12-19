@@ -1,26 +1,49 @@
+{% import "_ui.html" as ui %}
+{%- set path = request.url.path if request is defined else "" -%}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b1f3a" />
   <title>{% block title %}Campus Lost &amp; Found{% endblock %}</title>
+  <link rel="preload" href="/static/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1f3a'/%3E%3Ccircle cx='14' cy='14' r='6' fill='none' stroke='%2314b8a6' stroke-width='3'/%3E%3Cpath d='m19 19 6 6' stroke='%2314b8a6' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
 </head>
 <body>
-  <header>
-    <div class="container">
-      <a class="brand" href="/">Campus Lost &amp; Found</a>
-      <nav>
-        <a href="/">Browse</a>
-        <a class="btn" href="/submit">+ Submit Report</a>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a class="brand" href="/" aria-label="Campus Lost &amp; Found home">
+        <span class="brand-mark" aria-hidden="true">{{ ui.icon("search", 18) }}</span>
+        <span class="brand-text">
+          <span class="brand-name">Campus Lost &amp; Found</span>
+          <span class="brand-sub">Alamein International University</span>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Main">
+        <a class="nav-link{% if path == '/' or path.startswith('/reports') %} is-active{% endif %}" href="/"{% if path == '/' %} aria-current="page"{% endif %}>Browse</a>
+        <a class="btn btn-accent btn-sm{% if path == '/submit' %} is-active{% endif %}" href="/submit" aria-label="Report an item"{% if path == '/submit' %} aria-current="page"{% endif %}>
+          {{ ui.icon("plus", 16) }}<span>Report an item</span>
+        </a>
       </nav>
     </div>
   </header>
-  <main class="container">
-    {% block content %}{% endblock %}
+
+  <main id="main" class="site-main">
+    {% block hero %}{% endblock %}
+    <div class="container">
+      {% block content %}{% endblock %}
+    </div>
   </main>
-  <footer>
-    Campus Lost &amp; Found &middot; No login required &middot; Keep your edit code safe
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="footer-brand">Campus Lost &amp; Found</span>
+      <span class="footer-note">No account needed. Keep your edit code to update or close your report.</span>
+    </div>
   </footer>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,60 +1,113 @@
 {% extends "base.html" %}
-{% block title %}Browse Reports · Campus Lost &amp; Found{% endblock %}
-{% block content %}
-  <div class="card">
-    <form class="filter-form" method="get" action="/">
-      <div>
-        <label for="q">Keyword</label>
-        <input id="q" name="q" type="text" placeholder="e.g. bottle, keys" value="{{ q }}" />
+{% import "_ui.html" as ui %}
+{% block title %}Browse reports · Campus Lost &amp; Found{% endblock %}
+
+{% block hero %}
+<section class="hero">
+  <div class="container">
+    <div class="hero-copy">
+      <h1>Find what's missing. Return what you've found.</h1>
+      <p class="hero-sub">Search items reported across campus, or post a report with a photo in under a minute.</p>
+    </div>
+
+    <form class="search-panel" method="get" action="/" role="search">
+      <div class="search-main">
+        <label for="q" class="sr-only">Keyword</label>
+        <span class="search-icon">{{ ui.icon("search", 20) }}</span>
+        <input id="q" name="q" type="text" placeholder="Search items, e.g. keys or ID card" value="{{ q }}" />
+        <button class="btn btn-accent search-submit" type="submit">Search</button>
       </div>
-      <div>
-        <label for="location">Location</label>
-        <input id="location" name="location" type="text" placeholder="e.g. Library" value="{{ location }}" />
-      </div>
-      <div>
-        <label for="type">Type</label>
-        <select id="type" name="type">
-          <option value="" {% if not report_type %}selected{% endif %}>All types</option>
-          <option value="lost" {% if report_type == "lost" %}selected{% endif %}>Lost</option>
-          <option value="found" {% if report_type == "found" %}selected{% endif %}>Found</option>
-        </select>
-      </div>
-      <div>
-        <label for="status">Status</label>
-        <select id="status" name="status">
-          <option value="open" {% if status == "open" %}selected{% endif %}>Open</option>
-          <option value="claimed" {% if status == "claimed" %}selected{% endif %}>Claimed</option>
-          <option value="all" {% if status == "all" %}selected{% endif %}>All</option>
-        </select>
-      </div>
-      <div>
-        <button class="btn" type="submit">Filter</button>
+      <div class="filter-row">
+        <div class="filter-field">
+          <label for="location">Location</label>
+          <div class="input-icon">
+            {{ ui.icon("pin", 16) }}
+            <input id="location" name="location" type="text" placeholder="Any location" value="{{ location }}" />
+          </div>
+        </div>
+        <div class="filter-field">
+          <label for="type">Type</label>
+          <select id="type" name="type">
+            <option value="" {% if not report_type %}selected{% endif %}>Lost and found</option>
+            <option value="lost" {% if report_type == "lost" %}selected{% endif %}>Lost</option>
+            <option value="found" {% if report_type == "found" %}selected{% endif %}>Found</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="status">Status</label>
+          <select id="status" name="status">
+            <option value="open" {% if status == "open" %}selected{% endif %}>Open</option>
+            <option value="claimed" {% if status == "claimed" %}selected{% endif %}>Claimed</option>
+            <option value="all" {% if status == "all" %}selected{% endif %}>Any status</option>
+          </select>
+        </div>
+        <div class="filter-actions">
+          <button class="btn btn-primary" type="submit">{{ ui.icon("sliders", 16) }}<span>Apply filters</span></button>
+        </div>
       </div>
     </form>
   </div>
+</section>
+{% endblock %}
+
+{% block content %}
+  {%- set filtered = q or location or report_type or status != "open" -%}
+  <div class="results-head">
+    <div>
+      <h2 class="results-title">
+        {%- if status == "claimed" -%}Claimed items
+        {%- elif status == "all" -%}All items
+        {%- else -%}Open reports{%- endif -%}
+      </h2>
+      <p class="results-count">{{ reports|length }} {{ "item" if reports|length == 1 else "items" }}</p>
+    </div>
+    {% if filtered %}
+      <a class="btn btn-ghost btn-sm" href="/">Clear filters</a>
+    {% endif %}
+  </div>
 
   {% if reports %}
-    <div class="grid">
+    <div class="report-grid">
       {% for r in reports %}
-        <article class="card">
-          {% if r.photo_s3_key %}
-            <img class="thumb" src="/reports/{{ r.id }}/photo" alt="{{ r.title }}" />
-          {% endif %}
-          <div>
-            <span class="badge badge-{{ r.report_type }}">{{ r.report_type }}</span>
-            {% if r.status == "claimed" %}
-              <span class="badge badge-claimed">claimed</span>
+        <article class="report-card{% if r.status == 'claimed' %} is-claimed{% endif %}">
+          <div class="report-media">
+            <div class="media-placeholder" aria-hidden="true">{{ ui.icon("image", 32) }}</div>
+            {% if r.photo_s3_key %}
+              <img src="/reports/{{ r.id }}/photo" alt="{{ r.title }}" loading="lazy" onerror="this.remove()" />
             {% endif %}
+            <div class="media-badges">
+              {{ ui.type_badge(r.report_type) }}
+              {{ ui.status_badge(r.status) }}
+            </div>
           </div>
-          <h3><a href="/reports/{{ r.id }}">{{ r.title }}</a></h3>
-          <p class="muted">{{ r.campus_location }} &middot; {{ r.item_date }}</p>
-          <p>{{ r.description[:120] }}{% if r.description|length > 120 %}&hellip;{% endif %}</p>
+          <div class="report-body">
+            <h3 class="report-title"><a class="stretched-link" href="/reports/{{ r.id }}">{{ r.title }}</a></h3>
+            <ul class="meta-list">
+              <li>{{ ui.icon("pin", 15) }}<span>{{ r.campus_location }}</span></li>
+              <li>{{ ui.icon("calendar", 15) }}<span>{{ ui.nice_date(r.item_date) }}</span></li>
+            </ul>
+            <p class="report-excerpt">{{ r.description[:120] }}{% if r.description|length > 120 %}&hellip;{% endif %}</p>
+          </div>
         </article>
       {% endfor %}
     </div>
   {% else %}
-    <div class="card">
-      <p class="muted">No reports match your filters yet. <a href="/submit">Submit the first one.</a></p>
+    <div class="empty-state">
+      <div class="empty-icon">{{ ui.icon("box", 34) }}</div>
+      {% if filtered %}
+        <h3>No matching items</h3>
+        <p>Try a different keyword or location, or widen the status filter.</p>
+        <div class="empty-actions">
+          <a class="btn btn-ghost" href="/">Clear filters</a>
+          <a class="btn btn-primary" href="/submit">{{ ui.icon("plus", 16) }}<span>Report an item</span></a>
+        </div>
+      {% else %}
+        <h3>No open reports yet</h3>
+        <p>Lost something, or picked something up? Post the first report.</p>
+        <div class="empty-actions">
+          <a class="btn btn-primary" href="/submit">{{ ui.icon("plus", 16) }}<span>Report an item</span></a>
+        </div>
+      {% endif %}
     </div>
   {% endif %}
 {% endblock %}
