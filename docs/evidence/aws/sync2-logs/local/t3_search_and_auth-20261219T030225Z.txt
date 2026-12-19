@@ -1,0 +1,19 @@
+[step] t3_search_and_auth started 2026-12-19T03:02:25Z
+[step] seed 3 synthetic reports (marker T3M1797649345)
+[ok] seeded ids 11 12 13
+[step] T3.1 keyword search
+[ok] T3.1 only the Bottle report listed
+[step] T3.2 filters
+[ok] T3.2 location filter
+[ok] T3.2 type filter
+[ok] T3.2 default status shows open reports
+[step] T3.2 status filter (claim Gamma with its edit code first)
+[ok] claim Gamma (got 200)
+[ok] T3.2 default (open) hides claimed
+[ok] T3.2 status=claimed
+[ok] T3.2 status=all
+[step] T3.3 invalid edit code -> 403, report unchanged
+[ok] wrong code on claim (got 403)
+[ok] wrong code on photo replace (got 403)
+[ok] T3.3 report still open after rejected attempts
+[step] summary: ok=12 error=0 skipped=0

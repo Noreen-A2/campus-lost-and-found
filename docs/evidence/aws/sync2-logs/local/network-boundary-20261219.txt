@@ -1,0 +1,38 @@
+Date: 2026-12-19
+Operator: Noreen
+Source: Redacted excerpts from actual terminal output
+
+Command: nc -zvw 5 <EC2_PUBLIC_IP> 5432
+Result: Connection timed out
+
+Command: nc -zvw 5 <EC2_PUBLIC_IP> 2222
+Result: Connection timed out
+
+Command: sudo ss -tlnp (on EC2)
+
+Observed listening services:
+- HTTP 80: docker-proxy
+- SSH 22: sshd
+- DNS 53: local system resolver
+- No listening TCP 5432 socket
+
+Independent non-admin SSH source verification:
+Verified independently using GitHub Codespaces.
+
+UTC: 2026-12-19T17:46:21.173506+00:00
+Probe source: <NON_ADMIN_IP>
+Admin IP: <ADMIN_IP>
+
+PASS: Independent non-admin IP verified
+PASS: TCP 80 OPEN
+PASS: TCP 22 BLOCKED
+PASS: TCP 5432 BLOCKED
+PASS: TCP 2222 BLOCKED
+RESULT: PASS
+
+Method: Independent Python TCP socket probes.
+Source public IPv4 verified using checkip.amazonaws.com.
+This supplements the earlier administrator-side checks.
+
+Codespace deleted after verification.
+Issue #6 network boundary evidence completed.

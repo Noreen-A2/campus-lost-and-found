@@ -1,37 +1,20 @@
-# Default reviewer: Solution Architect / integrator
-*                                   @Noreen-A2
+# Every change to main needs Noreen's approval.
+#
+# Branch protection on main requires a code owner review, so the code owner
+# of every file must be the person who has to approve. A path with several
+# owners can be approved by any one of them, so Noreen is the only owner here.
+* @Noreen-A2
 
-# Shared contracts: Solution Architect must review
-/docs/integration/                  @Noreen-A2
-/docs/conventions/                  @Noreen-A2
-/docs/architecture/                 @Noreen-A2
-/docs/deployment/                   @Noreen-A2
-/.env.example                       @Noreen-A2
-/infra.env.example                  @Noreen-A2
-
-# Area owners
-/app/                               @HanaElanshassy @Noreen-A2
-/mcp_server/                        @alihassan78e @Noreen-A2
-/app/routes/agent.py                @maryamsamehhh @Noreen-A2
-/app/templates/assistant.html       @maryamsamehhh @Noreen-A2
-/tests/local/                       @HanaElanshassy @Noreen-A2
-/Dockerfile                         @alihassan78e @Noreen-A2
-/.dockerignore                      @alihassan78e @Noreen-A2
-/compose.yaml                       @alihassan78e @Noreen-A2
-/compose.mcp.yaml                   @alihassan78e @Noreen-A2
-/Caddyfile                          @alihassan78e @Noreen-A2
-/docs/docker/                       @alihassan78e @Noreen-A2
-/scripts/aws/network/               @jana111444 @Noreen-A2
-/scripts/azure/network/             @jana111444 @Noreen-A2
-/scripts/aws/ops/                   @maryamsamehhh @Noreen-A2
-/scripts/azure/ops/                 @maryamsamehhh @Noreen-A2
-/docs/cost/                         @maryamsamehhh @Noreen-A2
-/tests/aws/                         @jowairyakassem @Noreen-A2
-/docs/reports/                      @jowairyakassem @Noreen-A2
-
-# TODO(team lead): Nour is not a collaborator yet. Replace the placeholder
-# with Nour's GitHub username and remove the leading '#'.
-# /scripts/aws/storage/             @<nour-github-username> @Noreen-A2
-# /scripts/azure/storage/           @<nour-github-username> @Noreen-A2
-# /docs/iam/                        @<nour-github-username> @Noreen-A2
-# /docs/security/                   @<nour-github-username> @Noreen-A2
+# Area owners, for asking the right person to review (not enforced).
+# Request them as reviewers on the PR by hand.
+#
+# /app/, /tests/local/                       HanaElanshassy
+# /app/routes/agent.py, assistant.html       maryamsamehhh
+# /mcp_server/, Dockerfile, compose*.yaml,
+#   Caddyfile, /docs/docker/                 alihassan78e
+# /scripts/aws/network/, /scripts/azure/network/   jana111444
+# /scripts/aws/storage/, /scripts/azure/storage/,
+#   /docs/iam/, /docs/security/              nourrashadd
+# /scripts/aws/ops/, /scripts/azure/ops/,
+#   /docs/cost/                              maryamsamehhh
+# /tests/aws/, /docs/reports/                jowairyakassem

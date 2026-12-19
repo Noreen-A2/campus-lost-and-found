@@ -159,7 +159,7 @@ Azure Blob container `lostfound-photos` uses the same `reports/{id}/photo` keys.
 | Nour | Noreen | `scripts/aws/storage/*`, `docs/iam/*`; bucket name, mount verified |
 | Hana | Ali, Maryam, Noreen | App entry point, `requirements.txt`, `/health`, env vars; later `/api/v1` (consumed by Ali's MCP server) |
 | Ali | Maryam | MCP server tool list and URL for the `/assistant` agent |
-| Ali | Noreen, Azure Operator | `Dockerfile`, `compose.yaml`, `compose.mcp.yaml`, `Caddyfile`, run commands |
+| Ali | Noreen, Azure Operator | `Dockerfile`, `compose.yaml`, `compose.mcp.yaml`, `caddy/Caddyfile`, run commands |
 | Maryam | Noreen, Azure Operator | `scripts/aws/ops/*`, `scripts/azure/ops/*`, cost tracker |
 | Jowairya | Noreen | `tests/aws/*` to run inside AWS; runs public/remote tests herself |
 | Noreen / Azure Operator | Everyone | Redacted logs and screenshots in `docs/evidence/` |

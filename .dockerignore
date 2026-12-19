@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+.git/
+*.log
+docs/
+evidence/
+local-data/

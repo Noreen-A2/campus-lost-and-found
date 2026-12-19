@@ -1,0 +1,28 @@
+[step] t8a_restore started 2026-12-19T02:48:03Z
+[step] restore snapshot to a NEW volume (original untouched)
+[info] restore start 2026-12-19T02:48:03Z
+Checking EC2 instance availability zone...
+Checking whether /dev/sdg is available...
+Checking snapshot...
+Creating a new encrypted volume from snapshot...
+Created restored volume: vol-0ceec4d013f9039f3
+Waiting for restored volume to become available...
+Attaching restored volume...
+Waiting for volume attachment...
+Verifying restored volume...
+
+==========================================
+Snapshot restore completed successfully.
+==========================================
+Snapshot ID:       snap-0b85f2046b4c03950
+Restored Volume:   vol-0ceec4d013f9039f3
+Instance ID:       i-0872d21f57ffcb422
+Availability Zone: us-east-1a
+Device:            /dev/sdg
+Encrypted:         true
+
+The original volume was NOT modified.
+The restored volume has NOT been formatted.
+Use mount-restored-ebs-volume.sh to inspect it read-only.
+[ok] restored volume attached: put the printed volume id into infra.env as RESTORED_VOLUME_ID
+[step] summary: ok=1 error=0 skipped=0

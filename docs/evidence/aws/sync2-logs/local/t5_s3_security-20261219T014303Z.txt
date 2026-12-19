@@ -1,0 +1,28 @@
+[step] t5_s3_security started 2026-12-19T01:43:03Z
+[step] T5.1 Block Public Access
+[ok] T5.1 four BPA settings (got True True True True)
+[step] T5.3 bucket hardening
+[ok] versioning (got Enabled)
+[ok] SSE-S3 (got AES256)
+[ok] TLS-only policy present
+[ok] noncurrent expiry days (got 30)
+[step] T5.2 anonymous access denied + TLS-only (test-s3-security.sh)
+Uploading test object...
+Checking anonymous access...
+PASS: Anonymous access is denied (HTTP 403).
+Checking TLS-only bucket policy...
+PASS: Signed HTTPS request is allowed (HTTP 200).
+PASS: The same signed request over plain HTTP is denied (HTTP 403 AccessDenied).
+S3 security tests completed successfully.
+[ok] test-s3-security.sh passed
+[step] T5.6 presigned URL works then expires (test-presigned-url.sh)
+Uploading test object...
+Generating a presigned URL (60 seconds)...
+Checking that the URL works before expiry...
+PASS: Presigned URL works before expiry.
+Waiting 65 seconds for the URL to expire...
+Checking that the expired URL is rejected...
+PASS: Expired presigned URL was rejected (HTTP 403).
+Presigned URL expiry test completed successfully.
+[ok] test-presigned-url.sh passed
+[step] summary: ok=7 error=0 skipped=0

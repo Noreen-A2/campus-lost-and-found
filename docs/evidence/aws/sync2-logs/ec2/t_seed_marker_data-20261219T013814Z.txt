@@ -1,0 +1,6 @@
+[step] t_seed_marker_data started 2026-12-19T01:38:14Z
+[ok] seeded report id=1
+[ok] seeded report id=2
+[ok] seeded report id=3
+[info] marker ids: 1 2 3
+[step] summary: ok=3 error=0 skipped=0

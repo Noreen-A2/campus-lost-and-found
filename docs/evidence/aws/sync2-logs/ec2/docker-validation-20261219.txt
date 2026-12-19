@@ -1,0 +1,28 @@
+Date: 2026-12-19
+Operator: Noreen
+Source: Actual EC2 terminal output, transcribed and reformatted
+
+Command: docker images campus-app
+
+Image: campus-app:local
+Image ID: eec0e11ff3e5
+Disk usage: 347 MB
+Content size: 86.4 MB
+
+Command: docker compose exec -T app id
+
+uid=10001(appuser) gid=10001(appuser) groups=10001(appuser)
+
+Command: docker compose ps
+
+app: healthy
+db: healthy
+
+Command: docker stats --no-stream
+
+Service       CPU       Memory usage / limit
+app           0.12%     129.9 MiB / 256 MiB
+db            5.79%     37.54 MiB / 384 MiB
+
+These measurements are point-in-time observations,
+not load-test or comparative benchmark results.

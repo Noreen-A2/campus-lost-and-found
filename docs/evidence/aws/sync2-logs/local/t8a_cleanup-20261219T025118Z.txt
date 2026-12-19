@@ -1,0 +1,13 @@
+[step] t8a_cleanup started 2026-12-19T02:51:18Z
+[step] detach and delete the restored volume
+Checking restored volume vol-0ceec4d013f9039f3...
+Volume checks passed: clf-lab-ebs-restored, state in-use.
+Detaching from i-0872d21f57ffcb422...
+Detached.
+Deleting vol-0ceec4d013f9039f3...
+
+SUCCESS: restored volume vol-0ceec4d013f9039f3 detached and deleted.
+The original data volume and the snapshot were not touched.
+Remove RESTORED_VOLUME_ID from your local infra.env.
+[ok] cleanup done: remove RESTORED_VOLUME_ID from infra.env
+[step] summary: ok=1 error=0 skipped=0

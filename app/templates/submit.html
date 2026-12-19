@@ -1,45 +1,135 @@
 {% extends "base.html" %}
-{% block title %}Submit Report · Campus Lost &amp; Found{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Report an item · Campus Lost &amp; Found{% endblock %}
 {% block content %}
-  <div class="card">
-    <h2>Submit a Lost or Found Report</h2>
-    {% if error %}
-      <div class="alert alert-error">{{ error }}</div>
-    {% endif %}
-    {% if edit_code and report %}
-      <div class="alert">
-        <strong>Report #{{ report.id }} created!</strong><br />
-        Save your one-time edit code (shown once — not stored in plaintext):<br /><br />
-        <span class="code-box">{{ edit_code }}</span><br /><br />
-        <a class="btn" href="/reports/{{ report.id }}">View Report</a>
-      </div>
-    {% endif %}
-    <form method="post" action="/submit" enctype="multipart/form-data">
-      <label for="report_type">Report Type *</label>
-      <select id="report_type" name="report_type" required>
-        <option value="lost">Lost</option>
-        <option value="found">Found</option>
-      </select>
-
-      <label for="title" style="margin-top:0.75rem;">Title *</label>
-      <input id="title" name="title" type="text" maxlength="120" required />
-
-      <label for="description" style="margin-top:0.75rem;">Description *</label>
-      <textarea id="description" name="description" maxlength="2000" required></textarea>
-
-      <label for="campus_location" style="margin-top:0.75rem;">Campus Location *</label>
-      <input id="campus_location" name="campus_location" type="text" maxlength="100" required />
-
-      <label for="item_date" style="margin-top:0.75rem;">Date *</label>
-      <input id="item_date" name="item_date" type="date" required />
-
-      <label for="contact_note" style="margin-top:0.75rem;">Contact Note (optional)</label>
-      <input id="contact_note" name="contact_note" type="text" maxlength="200" placeholder="e.g. Drop off at Library Desk" />
-
-      <label for="photo" style="margin-top:0.75rem;">Photo (optional, JPEG or PNG, max 5 MB)</label>
-      <input id="photo" name="photo" type="file" accept="image/jpeg,image/png" />
-
-      <button class="btn" type="submit" style="margin-top:1rem;">Submit Report</button>
-    </form>
+  <div class="page-top">
+    <a class="back-link" href="/">{{ ui.icon("arrow-left", 16) }}<span>All reports</span></a>
   </div>
+
+  {% if edit_code and report %}
+    <section class="success-card" aria-live="polite">
+      <div class="success-icon">{{ ui.icon("check", 28) }}</div>
+      <h1><strong>Report #{{ report.id }} created!</strong></h1>
+      <p class="success-sub">Your report is live. Save this edit code now. It is shown only once and you will need it to add a photo or mark the item as claimed.</p>
+
+      <div class="code-panel">
+        <span class="code-label">{{ ui.icon("key", 16) }}Your edit code</span>
+        <span class="code-box">{{ edit_code }}</span>
+        <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ edit_code }}">Copy code</button>
+      </div>
+
+      <div class="success-actions">
+        <a class="btn btn-primary" href="/reports/{{ report.id }}">View report {{ ui.icon("arrow-right", 16) }}</a>
+        <a class="btn btn-ghost" href="/submit">Report another item</a>
+      </div>
+    </section>
+  {% else %}
+    <div class="form-layout">
+      <aside class="form-intro">
+        <p class="eyebrow">New report</p>
+        <h1>Report a lost or found item</h1>
+        <p>Clear details and a photo make it much easier to match an item with its owner.</p>
+        <ul class="tips">
+          <li>{{ ui.icon("check", 16) }}<span>Mention colour, brand or anything distinctive.</span></li>
+          <li>{{ ui.icon("check", 16) }}<span>Use a specific location, like "Library, 2nd floor".</span></li>
+          <li>{{ ui.icon("check", 16) }}<span>No account needed. You'll get an edit code instead.</span></li>
+        </ul>
+      </aside>
+
+      <div class="form-card">
+        {% if error %}
+          <div class="alert alert-error" role="alert">{{ ui.icon("alert", 20) }}<span>{{ error }}</span></div>
+        {% endif %}
+
+        <form class="form-stack" method="post" action="/submit" enctype="multipart/form-data">
+          <fieldset class="field">
+            <legend class="required">What happened?</legend>
+            <div class="choice-group">
+              <label class="choice">
+                <input type="radio" name="report_type" value="lost" required checked />
+                <span class="choice-body">
+                  <span class="choice-title">I lost something</span>
+                  <span class="choice-hint">Ask the campus to look out for it</span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="report_type" value="found" required />
+                <span class="choice-body">
+                  <span class="choice-title">I found something</span>
+                  <span class="choice-hint">Help it get back to its owner</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="field">
+            <label for="title" class="required">Item name</label>
+            <input id="title" name="title" type="text" maxlength="120" required placeholder="e.g. Black Casio calculator" />
+          </div>
+
+          <div class="field">
+            <label for="description" class="required">Description</label>
+            <textarea id="description" name="description" maxlength="2000" required placeholder="Colour, brand, markings, and anything else that helps identify it"></textarea>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="campus_location" class="required">Location</label>
+              <input id="campus_location" name="campus_location" type="text" maxlength="100" required placeholder="e.g. Main Library" />
+            </div>
+            <div class="field">
+              <label for="item_date" class="required">Date</label>
+              <input id="item_date" name="item_date" type="date" required />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="contact_note">Contact or pickup note <span class="optional">Optional</span></label>
+            <input id="contact_note" name="contact_note" type="text" maxlength="200" placeholder="e.g. Left at the Library front desk" />
+          </div>
+
+          <div class="field">
+            <label for="photo">Photo <span class="optional">Optional</span></label>
+            <label class="dropzone" for="photo">
+              <span class="dropzone-icon">{{ ui.icon("image", 22) }}</span>
+              <span class="dropzone-text">
+                <span class="dropzone-title" data-file-label>Choose a photo</span>
+                <span class="dropzone-hint">JPEG or PNG, up to 5 MB</span>
+              </span>
+            </label>
+            <input id="photo" class="file-input" name="photo" type="file" accept="image/jpeg,image/png" />
+          </div>
+
+          <div class="form-actions">
+            <button class="btn btn-primary btn-lg" type="submit">Submit report</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var input = document.getElementById("photo");
+    var label = document.querySelector("[data-file-label]");
+    if (input && label) {
+      input.addEventListener("change", function () {
+        label.textContent = input.files && input.files.length ? input.files[0].name : "Choose a photo";
+      });
+    }
+    var copy = document.querySelector("[data-copy]");
+    if (copy && navigator.clipboard) {
+      copy.addEventListener("click", function () {
+        navigator.clipboard.writeText(copy.getAttribute("data-copy")).then(function () {
+          copy.textContent = "Copied";
+          setTimeout(function () { copy.textContent = "Copy code"; }, 2000);
+        });
+      });
+    } else if (copy) {
+      copy.hidden = true;
+    }
+  })();
+</script>
 {% endblock %}

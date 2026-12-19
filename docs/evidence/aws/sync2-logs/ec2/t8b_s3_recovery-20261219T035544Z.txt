@@ -1,0 +1,78 @@
+[step] t8b_s3_recovery started 2026-12-19T03:55:44Z
+[step] state before restore
+[info] rows before: n/a
+[info] restore start 2026-12-19T03:55:44Z
+[step] run Maryam's restore script as committed
+[step] verifying selected backup and report-count metadata
+[step] stopping app to prevent requests during database restore
+ Container campus-lost-and-found-app-1 Stopping
+ Container campus-lost-and-found-app-1 Stopped
+[step] checking database is ready
+[step] restoring backups/db-20261219T035204Z.sql in a single transaction
+SET
+SET
+SET
+SET
+SET
+ set_config
+------------
+
+(1 row)
+
+SET
+SET
+SET
+SET
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+DROP INDEX
+ALTER TABLE
+ALTER TABLE
+DROP SEQUENCE
+DROP TABLE
+SET
+SET
+CREATE TABLE
+CREATE SEQUENCE
+ALTER SEQUENCE
+ALTER TABLE
+COPY 15
+ setval
+--------
+     79
+(1 row)
+
+ALTER TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+[step] verifying restored reports count
+[ok] restored reports count matches backup metadata: 15
+[ok] database restore completed
+S3_BACKUP_KEY=backups/db-20261219T035204Z.sql
+REPORT_COUNT=15
+[ok] original S3 backup and all object versions were left untouched
+[step] starting app after successful restore
+ Container campus-lost-and-found-db-1 Waiting
+ Container campus-lost-and-found-db-1 Healthy
+ Container campus-lost-and-found-app-1 Starting
+ Container campus-lost-and-found-app-1 Started
+[step] waiting for /health to return 200
+curl: (56) Recv failure: Connection reset by peer
+[ok] app health check returned 200
+[ok] restore script exit 0
+[step] wait for /health 200
+[ok] /health 200 after 6s (restore start -> health)
+[step] integrity checks
+[ok] table reports exists (schema present)
+[info] rows after: 15
+[ok] row count 15 >= 3 markers
+[ok] marker report 1 opens
+[ok] marker report 2 opens
+[ok] marker report 3 opens
+[ok] report list page (got 200)
+[step] summary: ok=8 error=0 skipped=0
