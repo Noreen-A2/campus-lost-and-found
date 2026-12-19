@@ -92,7 +92,6 @@ These EC2 observations are resource snapshots, not load tests.
 
 [Docker validation evidence](../evidence/aws/sync2-logs/ec2/docker-validation-20261219.txt).
 
-[Docker validation evidence](../evidence/aws/sync2-logs/ec2/docker-validation-20261219.txt).
 
 ### Measured Docker optimizations
 
@@ -162,7 +161,6 @@ where Learner Lab restrictions prevented them.
 
 [Network boundary evidence](../evidence/aws/sync2-logs/local/network-boundary-20261219.txt).
 
-[Network boundary evidence](../evidence/aws/sync2-logs/local/network-boundary-20261219.txt).
 
 Independent non-admin SSH source verification remains
 an open evidence item under issue #6.
@@ -206,7 +204,6 @@ were rerun: 40/40 automated checks passed.
 
 [Regression evidence](../evidence/aws/sync2-logs/regression-results.md).
 
-[Regression evidence](../evidence/aws/sync2-logs/regression-results.md).
 
 Real browser photo upload was also visually verified.
 
