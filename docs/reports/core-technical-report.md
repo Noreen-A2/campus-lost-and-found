@@ -90,6 +90,8 @@ The application and database run as separate Compose services.
 
 These EC2 observations are resource snapshots, not load tests.
 
+[Docker validation evidence](../evidence/aws/sync2-logs/ec2/docker-validation-20261219.txt).
+
 ### Measured Docker optimizations
 
 Existing local prototype benchmarks reported:
@@ -156,11 +158,13 @@ where Learner Lab restrictions prevented them.
 - TCP 5432 and 2222 were unreachable from an external test.
 - PostgreSQL communicates with FastAPI on the Docker network.
 
+[Network boundary evidence](../evidence/aws/sync2-logs/local/network-boundary-20261219.txt).
+
 Independent non-admin SSH source verification remains
 an open evidence item under issue #6.
 
 The core HTTP connection is not encrypted. Synthetic data
-should be used until the HTTPS bonus deployment is complete.
+should be used. HTTPS is outside the core deployment scope.
 
 ## 10. Automation
 
@@ -195,6 +199,8 @@ The recorded result table contains 28 successful listed checks.
 
 After the UI update, T1-T4 and the T5 photo-proxy checks
 were rerun: 40/40 automated checks passed.
+
+[Regression evidence](../evidence/aws/sync2-logs/regression-results.md).
 
 Real browser photo upload was also visually verified.
 
