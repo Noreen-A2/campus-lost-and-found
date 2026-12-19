@@ -200,7 +200,7 @@ Verify the restored volume:
 ```bash
 aws ec2 describe-volumes \
   --volume-ids "$RESTORED_VOLUME_ID" \
-  --region us-east-1 \
+  --region "$AWS_REGION" \
   --query 'Volumes[0].[State,Encrypted,AvailabilityZone,Attachments[0].InstanceId]'
 ```
 
@@ -345,3 +345,48 @@ Noreen should capture the following evidence from the actual Learner Lab environ
 - Delete the restored volume with `cleanup-restored-ebs-volume.sh` as soon as the restore evidence is saved; keep the snapshot until Noreen confirms evidence collection is complete (`aws-teardown.sh` removes it).
 - After the S3 tests' output is saved, run `bash scripts/aws/storage/cleanup-s3-test-objects.sh` to remove every version under `reports/test/`.
 - Any cleanup must be coordinated with the AWS operator.
+
+## 11. PostgreSQL S3 backup/restore prerequisites on EC2
+
+The backup and restore scripts in `scripts/aws/ops/` run from the project repository on the EC2 host. They use the EC2 instance profile for AWS access; do not configure or copy personal AWS access keys onto EC2.
+
+Install the required tools on the Ubuntu EC2 instance:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y curl jq unzip
+curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "/tmp/awscliv2.zip"
+unzip -q /tmp/awscliv2.zip -d /tmp
+sudo /tmp/aws/install
+rm -rf /tmp/aws /tmp/awscliv2.zip
+```
+
+Verify the tools and the instance role:
+
+```bash
+aws --version
+jq --version
+curl --version
+docker compose version
+aws sts get-caller-identity
+```
+
+The final command must identify the EC2 instance role supplied by `LabInstanceProfile`. If it fails, ask Noreen to check the instance profile and its S3 permissions; do not run `aws configure` with personal credentials.
+
+From the repository root on EC2, create the local configuration:
+
+```bash
+cp infra.env.example infra.env
+chmod 600 infra.env
+```
+
+Set only the required values in this EC2-local file:
+
+```bash
+AWS_REGION=us-east-1
+S3_BUCKET_NAME=<the existing project S3 bucket>
+S3_BACKUP_PREFIX=backups/
+```
+
+The instance role must be allowed to list the `backups/` prefix and read/write backup objects in the project bucket. Keep `infra.env` untracked; never commit it or any AWS credentials. Do not run the live backup/restore or the T8-B data-loss test without Noreen's coordination.
+
