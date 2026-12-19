@@ -17,4 +17,22 @@ Observed listening services:
 - No listening TCP 5432 socket
 
 Independent non-admin SSH source verification:
-PENDING — Issue #6.
+Verified independently using GitHub Codespaces.
+
+UTC: 2026-12-19T17:46:21.173506+00:00
+Probe source: <NON_ADMIN_IP>
+Admin IP: <ADMIN_IP>
+
+PASS: Independent non-admin IP verified
+PASS: TCP 80 OPEN
+PASS: TCP 22 BLOCKED
+PASS: TCP 5432 BLOCKED
+PASS: TCP 2222 BLOCKED
+RESULT: PASS
+
+Method: Independent Python TCP socket probes.
+Source public IPv4 verified using checkip.amazonaws.com.
+This supplements the earlier administrator-side checks.
+
+Codespace deleted after verification.
+Issue #6 network boundary evidence completed.

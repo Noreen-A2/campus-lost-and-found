@@ -162,8 +162,9 @@ where Learner Lab restrictions prevented them.
 [Network boundary evidence](../evidence/aws/sync2-logs/local/network-boundary-20261219.txt).
 
 
-Independent non-admin SSH source verification remains
-an open evidence item under issue #6.
+Independent non-admin SSH verification passed using GitHub Codespaces.
+TCP 80 was reachable; TCP 22, 5432 and 2222 were blocked.
+This independent probe supplements the administrator-side checks under issue #6.
 
 The core HTTP connection is not encrypted. Synthetic data
 should be used. HTTPS is outside the core deployment scope.
@@ -299,7 +300,7 @@ verified the terminal context and reran the correct commands.
 - No production-scale load testing.
 - Recovery timings depend on workload and backup size.
 - Core browser traffic uses HTTP.
-- Independent non-admin probe verification is pending.
+- Independent non-admin probe verification completed successfully.
 - Final secret/PII audit and teardown remain pending.
 - Any non-synthetic contact details must be removed from
   demonstration records and evidence before submission.

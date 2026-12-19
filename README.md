@@ -42,7 +42,7 @@ Learner Lab by Noreen.
 - The updated UI passed 40/40 automated regression checks.
 - The FastAPI and PostgreSQL containers are healthy.
 - Final documentation, evidence review and release approval are pending.
-- Independent non-admin SSH probe source verification remains open.
+- Independent non-admin SSH probe verified successfully using GitHub Codespaces.
 
 ### Implementation documentation
 
