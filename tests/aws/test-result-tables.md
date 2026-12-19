@@ -43,5 +43,5 @@ Executed: 28 listed checks · Passed: 28 · Failed in final runs: 0 · Reviewer:
 - Live execution was performed by Noreen.
 - Regression testing after the UI update: 40/40 checks passed.
 - Earlier unsuccessful attempts are retained as troubleshooting evidence.
-- Independent non-admin SSH probe source verification remains pending under issue #6.
+- Independent non-admin SSH probe passed using GitHub Codespaces (issue #6).
 - T8-A restore initially encountered expired Learner Lab credentials; the subsequent run succeeded.
