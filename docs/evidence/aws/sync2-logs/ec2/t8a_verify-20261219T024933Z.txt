@@ -1,0 +1,54 @@
+[step] t8a_verify started 2026-12-19T02:49:33Z
+[step] mount restored volume read-only at /mnt/data-restore
+Found restored volume device: /dev/nvme2n1
+Mounting restored volume read-only at /mnt/data-restore...
+
+Restored volume mounted successfully in read-only mode.
+  Volume ID:   vol-0ceec4d013f9039f3
+  Device:      /dev/nvme2n1
+  Mount point: /mnt/data-restore
+  Filesystem:  ext4
+  Options:     ro,relatime,norecovery
+
+Contents for verification:
+total 28
+drwxr-xr-x  4 root root  4096 Dec 19 00:36 .
+drwxr-xr-x  4 root root  4096 Dec 19 02:49 ..
+drwx------  2 root root 16384 Dec 19 00:36 lost+found
+drwx------ 19   70 root  4096 Dec 19 01:29 postgres
+
+After verification, unmount it with:
+sudo umount /mnt/data-restore
+[ok] mounted
+[ok] mount is read-only
+[step] start throwaway PostgreSQL on a copy and query reports
+== 1. Copy the restored data directory (the restored mount stays read-only) ==
+Copied 47M from /mnt/data-restore/postgres
+
+== 2. Start a throwaway PostgreSQL 16 on the copy (no network, no published port) ==
+PostgreSQL log (recovery lines):
+  2026-12-19 02:49:35.305 UTC [34] LOG:  database system was not properly shut down; automatic recovery in progress
+  2026-12-19 02:49:35.314 UTC [34] LOG:  redo starts at 0/19C0A80
+  2026-12-19 02:49:35.314 UTC [34] LOG:  redo done at 0/19C0B68 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+  2026-12-19 02:49:35.315 UTC [35] FATAL:  the database system is not yet accepting connections
+  2026-12-19 02:49:35.356 UTC [1] LOG:  database system is ready to accept connections
+PASS: PostgreSQL 16 started on the restored data.
+
+== 3. Query the restored reports table ==
+Reports in the restored database: 7
+Latest reports (id | type | status | created_at):
+  7|found|open|2026-12-19 01:39:40.710137+00
+  6|found|open|2026-12-19 01:38:48.444923+00
+  5|found|claimed|2026-12-19 01:38:48.358491+00
+  4|found|claimed|2026-12-19 01:38:43.022095+00
+  3|found|open|2026-12-19 01:38:14.969177+00
+PASS: at least 3 report(s) recovered.
+PASS: report 1 (created before the snapshot) is present.
+
+RESULT: PASS. Temporary container and copy are removed now; /mnt/data-restore is unchanged.
+[ok] verify-restored-postgres.sh RESULT: PASS
+[info] duration restore start -> verify end: 94 s
+[step] unmount (do not reboot while the restored volume is attached)
+[ok] unmounted
+[info] next: stage cleanup from the operator machine
+[step] summary: ok=4 error=0 skipped=0

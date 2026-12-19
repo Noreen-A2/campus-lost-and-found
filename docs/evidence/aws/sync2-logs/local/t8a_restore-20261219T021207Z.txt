@@ -1,0 +1,9 @@
+[step] t8a_restore started 2026-12-19T02:12:07Z
+[step] restore snapshot to a NEW volume (original untouched)
+[info] restore start 2026-12-19T02:12:07Z
+Checking EC2 instance availability zone...
+
+aws: [ERROR]: An error occurred (UnauthorizedOperation) when calling the DescribeInstances operation: You are not authorized to perform this operation. User: arn:aws:sts::<ACCOUNT_ID>:assumed-role/voclabs/<SESSION_USER> is not authorized to perform: ec2:DescribeInstances with an explicit deny in an identity-based policy: arn:aws:iam::<ACCOUNT_ID>:policy/voc-cancel-cred. Go to https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/authorization-details/<REDACTED> for complete details, or call the GetRequestAuthorizationDetails API with the following authorization id: <REDACTED>
+ERROR: Restore script failed at line 66 (exit code: 254).
+ERROR: Restore script failed at line 66 (exit code: 254).
+[error] RESULT: BLOCKED by Learner Lab permissions. Do not retry repeatedly; capture exact error, command and time (runbook section 8).

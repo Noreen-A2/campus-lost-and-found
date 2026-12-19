@@ -1,0 +1,40 @@
+[step] t7_container_failure started 2026-12-19T03:16:30Z
+[step] 1. both containers healthy
+NAME                          IMAGE                COMMAND                  SERVICE   CREATED       STATUS                   PORTS
+campus-lost-and-found-app-1   campus-app:local     "uvicorn app.main:ap…"   app       2 hours ago   Up 2 minutes (healthy)   <IP>:80->8000/tcp, [::]:80->8000/tcp
+campus-lost-and-found-db-1    postgres:16-alpine   "docker-entrypoint.s…"   db        2 hours ago   Up 2 minutes (healthy)   5432/tcp
+[ok] app healthy
+[ok] db healthy
+[step] 2. baseline /health at 2026-12-19T03:16:30Z
+[ok] baseline /health (got 200)
+[step] 3. create synthetic report (ID only is evidence)
+[ok] create status (got 201)
+[info] seeded report id=47
+[step] 4. kill the APP container only
+[info] app killed at 2026-12-19T03:16:31Z (RestartCount before: 1)
+[step] 5-6. wait for automatic restart and /health 200
+[ok] app healthy again in 2s (no manual start)
+[ok] RestartCount increased (1 -> 2): restart policy did it
+[step] 7. kill the DB container only
+[info] db killed at 2026-12-19T03:16:34Z (RestartCount before: 1)
+[info] /health codes during first 15 s: 503 200 200 200 200 200 200 200 200 200 200 200 200 200 200
+[ok] 503 observed while db down (supports T1.2)
+[step] 8-10. wait for db restart, pg_isready, app<->db
+[ok] /health 200 again 15s after db kill
+[ok] db RestartCount increased
+[ok] db healthy
+/run/postgresql:5432 - accepting connections
+[ok] pg_isready OK
+[ok] report page after recovery (got 200)
+[step] 11. data location (read-only checks)
+[ok] db bind mount source is /mnt/data/postgres
+[ok] /mnt/data is a mount point (EBS)
+drwx------ 19 70 root 4096 Dec 19 03:16 /mnt/data/postgres
+[step] 12. timings
+| Metric | App | DB |
+|---|---|---|
+| Kill time | 2026-12-19T03:16:31Z | 2026-12-19T03:16:34Z |
+| Healthy again (observed) | 2026-12-19T03:16:33Z | 2026-12-19T03:16:49Z |
+| Recovery duration (s) | 2 | 15 |
+[info] 13. save this log (redacted automatically) to docs/evidence/aws/T7-container-recovery-<yyyymmdd>.txt
+[step] summary: ok=14 error=0 skipped=0

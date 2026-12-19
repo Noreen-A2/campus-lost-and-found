@@ -3,7 +3,7 @@
 **Owner:** Maryam (Automation & Cost)  
 **AWS account operator:** Noreen (single AWS Academy Learner Lab account)  
 **Update cadence:** Weekly  
-**Last tracker update:** 2026-12-18
+**Last tracker update:** 2026-12-19
 
 ## 1. Cost estimate baseline
 
@@ -23,7 +23,7 @@ Noreen supplies the actual remaining-credit balance and usage from the single AW
 
 | Week ending (UTC) | Credits remaining (USD) | Hours used | Source / evidence | Updated by |
 |-------------------|------------------------:|-----------:|-------------------|------------|
-| Pending operator update | Pending | Pending | Awaiting Noreen's AWS Academy balance | Noreen |
+| 2026-12-19 (observation) | $49.90 | Not recorded | Learner Lab: $0.10 used of $50 | Noreen |
 
 **Weekly update procedure**
 1. Noreen provides the current AWS Academy credits remaining and hours used.
@@ -36,8 +36,8 @@ The shared configuration specifies **no NAT Gateway and no Elastic IP** for the 
 
 | Item | Expected configuration | Actual billing verification |
 |------|------------------------|-----------------------------|
-| Elastic IP | None | Pending Noreen's AWS account / billing confirmation |
-| NAT Gateway | None | Pending Noreen's AWS account / billing confirmation |
+| Elastic IP | None | 0 allocated addresses observed on 2026-12-19; billing not independently verified |
+| NAT Gateway | None | 0 active gateways observed on 2026-12-19; billing not independently verified |
 
 Only mark charges as **$0 confirmed** after the AWS account operator checks the account's resource state and billing data for the relevant period.
 
@@ -49,4 +49,6 @@ At project close, Noreen and Maryam should reconcile:
 - Elastic IP and NAT Gateway usage/charges.
 - Any differences, with the relevant billing period and evidence.
 
-**Status:** Initial tracker created; weekly balance and live billing verification are awaiting the AWS account operator.
+**Status:** Learner Lab budget and live resource checks recorded.
+Budget usage is approximate and may be delayed. Final billing
+reconciliation remains pending until project closure.

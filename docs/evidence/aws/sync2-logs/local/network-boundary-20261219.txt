@@ -1,0 +1,20 @@
+Date: 2026-12-19
+Operator: Noreen
+Source: Redacted excerpts from actual terminal output
+
+Command: nc -zvw 5 <EC2_PUBLIC_IP> 5432
+Result: Connection timed out
+
+Command: nc -zvw 5 <EC2_PUBLIC_IP> 2222
+Result: Connection timed out
+
+Command: sudo ss -tlnp (on EC2)
+
+Observed listening services:
+- HTTP 80: docker-proxy
+- SSH 22: sshd
+- DNS 53: local system resolver
+- No listening TCP 5432 socket
+
+Independent non-admin SSH source verification:
+PENDING — Issue #6.
