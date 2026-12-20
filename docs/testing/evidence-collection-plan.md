@@ -1,6 +1,6 @@
 # Evidence Collection Plan – Main AWS
 
-**Status:** PENDING EVIDENCE. No evidence exists. Naming follows CONTRIBUTING.md §6 and docs/evidence/README.
+**Status:** COLLECTED for T1–T8 (2026-12-19). Index: `docs/evidence/aws/INDEX.md`. Redaction review by Noreen pending. Naming follows CONTRIBUTING.md §6 and docs/evidence/README.
 
 ## Locations
 AWS `docs/evidence/aws/` (Noreen) · Azure `docs/evidence/azure/` (Azure Operator) · MCP `docs/evidence/mcp/` (Noreen and Jowairya). After a lab run Noreen commits evidence and comments the result on the issue.
@@ -14,13 +14,13 @@ Remove/mask: AWS account IDs (also in bucket names and ARNs), public IPs (use `<
 ## Evidence per test
 | Test | Evidence | Collected by | Status |
 |---|---|---|---|
-| T1 | Status code log, detail page screenshot | Jowairya | PENDING EVIDENCE |
-| T2 | 200/400/413 log | Jowairya | PENDING EVIDENCE |
-| T3 | Search/filter screenshots, 403 log | Jowairya | PENDING EVIDENCE |
-| T4 | S3 version lists before/after, claim screenshots | Noreen / Jowairya | PENDING EVIDENCE |
-| T5 | BPA config, anonymous 403, proxy headers, presign log | Noreen / Jowairya | PENDING EVIDENCE |
-| T6 | 5432 probe, SG list, AccessDenied | Jowairya / Noreen | PENDING EVIDENCE |
-| T7 | Container status, timings, health log | Noreen | PENDING EVIDENCE |
-| T8 | Snapshot/dump IDs (masked), counts, timings | Noreen | PENDING EVIDENCE |
+| T1 | Status code log, detail page screenshot | Jowairya | COLLECTED |
+| T2 | 200/400/413 log | Jowairya | COLLECTED |
+| T3 | Search/filter screenshots, 403 log | Jowairya | COLLECTED |
+| T4 | S3 version lists before/after, claim screenshots | Noreen / Jowairya | COLLECTED |
+| T5 | BPA config, anonymous 403, proxy headers, presign log | Noreen / Jowairya | COLLECTED |
+| T6 | 5432 probe, SG list, AccessDenied | Jowairya / Noreen | COLLECTED |
+| T7 | Container status, timings, health log | Noreen | COLLECTED |
+| T8 | Snapshot/dump IDs (masked), counts, timings | Noreen | COLLECTED |
 
-Index of collected files: `docs/evidence/aws/INDEX.md` (to be created when evidence exists).
+Index of collected files: `docs/evidence/aws/INDEX.md`. Note: evidence files keep the script log names (`<script>-<UTC timestamp>.txt`) instead of the `<test-id>-<name>-<date>` pattern; the index maps each to its tests.

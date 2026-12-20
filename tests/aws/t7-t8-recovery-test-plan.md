@@ -1,7 +1,7 @@
 # T7–T8 Recovery Test Plan (Issue #20)
 
-**Status:** PENDING DEPLOYMENT · all tests **NOT RUN** · **Blocks:** #21, #23 · **Depends on:** #14, #9, #17
-All AWS actions are executed by **Noreen** in her Learner Lab account. Evidence → `docs/evidence/aws/` (redacted). No recovery success is assumed.
+**Status:** EXECUTED 2026-12-19 (T7, T8-A, T8-B passed; see `test-result-tables.md`) · **Blocks:** #21, #23 · **Depends on:** #14, #9, #17
+All AWS actions are executed by **Noreen** in her Learner Lab account. Evidence → `docs/evidence/aws/` (redacted). Recovery success is recorded only from the logs.
 
 ## T7 – Container failure and recovery
 **Preconditions:** stack deployed; `restart: unless-stopped` configured for app and db (required by shared-configuration §3; confirm in delivered `compose.yaml`); `/health` 200; synthetic report seeded.
@@ -64,8 +64,8 @@ Source of truth: Nour's merged runbook. Run by **Noreen**. Original `/mnt/data` 
 
 | Metric | Path A | Path B |
 |---|---|---|
-| Backup ID | — | — |
+| Backup ID | masked in logs, see evidence | masked in logs, see evidence |
 | Restore start / end | — | — |
 | Duration | — | — |
 | Rows before / after | — | — |
-| Result | NOT RUN | NOT RUN |
+| Result | PASS (see `test-result-tables.md`) | PASS (see `test-result-tables.md`) |

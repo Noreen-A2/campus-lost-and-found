@@ -1,10 +1,10 @@
 # T1–T6 Test Case Matrix (Issue #19)
 
-**Status:** all tests **NOT RUN**. Routes come from shared-configuration §6.1: `GET /`, `GET/POST /submit`, `GET /reports/{id}`, `GET|POST /reports/{id}/photo`, `POST /reports/{id}/claim`, `GET /health`. Forms are submitted as `multipart/form-data` to `POST /submit` (confirmed by reviewer; app merged to `main` in PR 49). Synthetic data only. Evidence files go in `docs/evidence/aws/` (naming in `../../evidence-collection-plan.md`).
+**Status:** executed 2026-12-19; actual results, status and evidence links are recorded in `test-result-tables.md` (this file keeps the case definitions). Routes come from shared-configuration §6.1: `GET /`, `GET/POST /submit`, `GET /reports/{id}`, `GET|POST /reports/{id}/photo`, `POST /reports/{id}/claim`, `GET /health`. Forms are submitted as `multipart/form-data` to `POST /submit` (confirmed by reviewer; app merged to `main` in PR 49). Synthetic data only. Evidence files go in `docs/evidence/aws/` (naming in `../../evidence-collection-plan.md`).
 
-**Run ownership (issue #19):** T1–T4 Jowairya (public); T5–T6 Noreen (AWS-internal). "Status" becomes PASS/FAIL only after execution.
+**Run ownership (issue #19):** T1–T4 Jowairya (public); T5–T6 Noreen (AWS-internal). "Status" was set to PASS/FAIL only after execution.
 
-Common fields for every test: **Actual result:** _(blank)_ · **Status:** NOT RUN · **Evidence link:** PENDING EVIDENCE · **Related bug issue:** none
+Common fields for every test (**Actual result, Status, Evidence link, Related bug issue**) live in `test-result-tables.md`; no defects were left open.
 
 ## T1 – Health and report creation
 | ID | Objective | Requirement | Preconditions | Dependencies | Steps | Expected result |
