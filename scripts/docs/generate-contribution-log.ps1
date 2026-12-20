@@ -77,6 +77,7 @@ foreach ($code in $roles.Keys) {
   $logins = @($loginToRole.GetEnumerator() | Where-Object { $_.Value -eq $code } | ForEach-Object { $_.Key })
   if ($logins.Count -eq 0) { $missing += $roles[$code].Name; continue }
   $mine = @($commits | Where-Object { $_.Login -and ($logins -contains $_.Login.ToLower()) })
+  $disp = (@($mine | ForEach-Object { $_.Login } | Sort-Object -Unique) -join ', '); if (-not $disp) { $disp = $logins -join ', ' }
   $own = @($mine | Where-Object { $_.Parents -lt 2 })
   $merges = @($mine | Where-Object { $_.Parents -ge 2 })
   $conv = @($own | Where-Object { $_.Subject -match $cc }).Count
@@ -87,7 +88,7 @@ foreach ($code in $roles.Keys) {
   $last = if ($mine.Count) { ($mine | Sort-Object Date | Select-Object -Last 1) } else { $null }
   $refs = if ($first) { '{0}..{1} ({2:yyyy-MM-dd} to {3:yyyy-MM-dd})' -f $first.Sha.Substring(0,7), $last.Sha.Substring(0,7), $first.Date, $last.Date } else { 'none' }
   $rows.Add(('| {0} | {1} | {2} | {3} (+{4} merge) | {5} ({6}/{7} conventional) | {8} | {9} |' -f `
-    $roles[$code].Name, ($logins -join ', '), $roles[$code].Issues, $own.Count, $merges.Count, $refs, $conv, $own.Count, $prRefs, $titles))
+    $roles[$code].Name, $disp, $roles[$code].Issues, $own.Count, $merges.Count, $refs, $conv, $own.Count, $prRefs, $titles))
 }
 
 $now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm') + ' UTC'
