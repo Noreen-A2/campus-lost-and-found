@@ -1,6 +1,6 @@
 # Verification Test Plan (Issue #19)
 
-**Status:** READY FOR IMPLEMENTATION (documentation only) · **Branch:** `docs/testing` · **Owner:** Jowairya · **Blocks:** #21, #23
+**Status:** IMPLEMENTED AND EXECUTED (results: `test-result-tables.md`) · **Branch:** `docs/testing` · **Owner:** Jowairya · **Blocks:** #21, #23
 
 > **Source note.** Values come from the supplied copies of `shared-configuration.md`, `naming.md`, `deployment-strategy.md`, `CONTRIBUTING.md` and Project Plan v2 (16 Dec 2026). These copies are as supplied, not re-fetched from GitHub; a newer approved repo version wins and the change must be recorded here. The seven live GitHub issue descriptions (supplied 2026-12-17) and ADR-004 are used as authoritative.
 
@@ -24,10 +24,10 @@ us-east-1 / us-east-1a; Ubuntu 24.04 t3.micro; FastAPI on 8000 (host 80); `GET /
 Issues #11, #12, #14, #6, #7, #8 delivered and deployed by Noreen (see `../../dependency-matrix.md`).
 
 ## 5. Acceptance criteria (issue #19)
-Every test has steps, expected result, actual result and evidence; every failure has a linked bug issue. Deliverables: executable scripts under `tests/aws/` (PENDING IMPLEMENTATION) and result tables.
+Every test has steps, expected result, actual result and evidence; every failure has a linked bug issue. Deliverables: executable scripts under `tests/aws/` and result tables (`test-result-tables.md`).
 
 ## 5a. Exit criteria
-All T1–T6 executed, results and redacted evidence filled in, defects triaged, review by Noreen. Until then every test is **NOT RUN**. This plan never marks PASS.
+All T1–T6 executed, results and redacted evidence filled in, defects triaged, review by Noreen. T1–T8 were executed on 2026-12-19; PASS/FAIL is recorded only in `test-result-tables.md`, from the logs. Noreen's review is pending.
 
 ## 6. Approach
 1. Local pytest by Hana covers validation logic (not owned by this plan).

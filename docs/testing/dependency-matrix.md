@@ -1,13 +1,13 @@
 # Dependency Matrix – Main AWS Project
 
-**Status:** documentation of plan v2 dependencies; no issue is marked complete.
+**Status:** updated 2026-12-20. Test execution is recorded; closing each issue still needs Noreen's review.
 
 | Issue | Title | Depends on | Blocks | Status |
 |---|---|---|---|---|
-| #19 | T1–T8 verification scripts and result tables | #11, #12, #14, #6, #7, #8 | #21, #23 | BLOCKED (PENDING IMPLEMENTATION) |
-| #20 | T7–T8 container-failure and dual DB recovery | #14, #9, #17 | #21, #23 | BLOCKED |
-| #21 | Master README and core technical report | #19, #20, #15, #18, #2 | #41 | BLOCKED |
-| #42 | Git contribution log | Final Git history (M7) | — | PENDING VERIFICATION |
+| #19 | T1–T8 verification scripts and result tables | #11, #12, #14, #6, #7, #8 | #21, #23 | EXECUTED 2026-12-19, review pending |
+| #20 | T7–T8 container-failure and dual DB recovery | #14, #9, #17 | #21, #23 | EXECUTED 2026-12-19, review pending |
+| #21 | Master README and core technical report | #19, #20, #15, #18, #2 | #41 | README results section and core report written, final review pending |
+| #42 | Git contribution log | Final Git history (M7) | — | Generated from `main` by `scripts/docs/generate-contribution-log.ps1`; Noreen's sign-off pending |
 
 ## Detail
 | Dependency | Owner | Needed for |
@@ -26,4 +26,4 @@
 
 Note: the main-AWS issue #42 and the `v1.0-core-aws` tag also rely on Noreen's review.
 
-GitHub status (supplied 2026-12-17): #19 Todo, #20 Todo, #21 Todo, #42 Backlog. #42 has no dependencies and may start now.
+GitHub board status was last supplied on 2026-12-17 (#19, #20, #21 Todo; #42 Backlog) and has not been re-read; check the board before closing issues.

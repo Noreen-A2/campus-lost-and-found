@@ -1,6 +1,8 @@
 # tests/aws/ — T1–T8 verification scripts (issues #19, #20)
 
-Owner: Jowairya. Every test is **NOT RUN** until executed on the deployed stack; scripts never mark PASS by themselves outside a real run.
+Owner: Jowairya. Executed 2026-12-19 (results: `test-result-tables.md`; logs: `docs/evidence/aws/sync2-logs/`).
+
+> **Deployed app (https://clf-aiu.duckdns.org/): do not re-run these scripts casually.** They create synthetic reports and photos; T7 kills containers, T8 restores databases and EBS volumes. Re-running is for Noreen only, on purpose.
 Conventions: CONTRIBUTING §4 (`set -euo pipefail`, `[step]/[ok]/[error]`, header comment). Logs are redacted (IPv4, 12-digit IDs) and written to `tests/aws/logs/` (git-ignored). Synthetic data only.
 
 ## One-time setup

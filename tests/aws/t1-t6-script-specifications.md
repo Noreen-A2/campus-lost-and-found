@@ -1,6 +1,6 @@
 # T1–T6 Script Specifications (Issue #19)
 
-**Status:** IMPLEMENTED, NOT RUN ON AWS. The scripts now exist in `tests/aws/` (`bash -n` and `shellcheck -S warning` clean). T1, T2, T3 and the header part of T5.4 were run against a local copy of the merged app (SQLite, `STORAGE_BACKEND=local`) to debug the scripts only; that is not test evidence. T4, T5.1-T5.3/T5.5/T5.6 and T6 need the AWS lab (Noreen). Every test result stays **NOT RUN** until executed on the deployed stack.
+**Status:** IMPLEMENTED AND EXECUTED. Scripts are in `tests/aws/` (`bash -n` and `shellcheck` clean). Executed 2026-12-19 on EC2 and in Noreen's operator session (results in `test-result-tables.md`, logs in `docs/evidence/aws/sync2-logs/`); UI regression 40/40 passed. Review by Noreen pending.
 
 ## General rules (CONTRIBUTING.md §4)
 - Bash scripts: shebang `#!/usr/bin/env bash` and `set -euo pipefail`; load values from untracked `infra.env` documented in `infra.env.example`.

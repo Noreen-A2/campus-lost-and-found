@@ -1,5 +1,7 @@
 # Campus Lost and Found (README DRAFT – issue #21)
 
+> **Superseded in part.** The root `README.md` now holds the final results section; sections below marked **[PENDING]** are historical placeholders. Keep this file as the merge source only.
+>
 > **Draft.** The repository already has a Phase 0 `README.md` (sections 1–10: problem, architecture, stack, layout, team, milestones, workflow, deployment, ground rules, key documents). Do not overwrite it; merge this draft by hand, keeping existing content and adding the missing sections (prerequisites, local setup, persistence, S3, testing, recovery, troubleshooting, cleanup). Issue #21 requires setup, architecture, deployment and testing coverage. Sections marked **[PENDING]** depend on implementation and contain no verified commands. Framework is **FastAPI** (ADR-004, accepted 2026-12-15).
 
 ## 1. Project overview
@@ -33,7 +35,7 @@ Local run with `STORAGE_BACKEND=local`. Exact commands pending verification.
 Executed by Noreen from committed scripts; runbooks in `scripts/aws/`.
 
 ## 11. Database persistence
-PostgreSQL data in `/mnt/data/postgres` on 5 GB encrypted gp3 EBS. **[PENDING verification, T7/T8]**
+PostgreSQL data in `/mnt/data/postgres` on 5 GB encrypted gp3 EBS. Verified in T7/T8 (2026-12-19).
 
 ## 12. S3 storage
 Private bucket, Block Public Access, versioning, SSE-S3, TLS-only; app proxies photos; key `reports/{id}/photo`.
@@ -42,10 +44,10 @@ Private bucket, Block Public Access, versioning, SSE-S3, TLS-only; app proxies p
 IAM LabRole, no static keys, SG 80 + admin /32 SSH, DB port unpublished, upload validation, secrets never in Git. See `docs/iam/`, `docs/security/`.
 
 ## 14. Testing
-Local: pytest in `tests/local/`. AWS: T1–T8, see `tests/aws/verification-test-plan.md`. Status: **NOT RUN**.
+Local: pytest in `tests/local/`. AWS: T1–T8, see `tests/aws/verification-test-plan.md`. Status: **executed 2026-12-19, all passed** (`tests/aws/test-result-tables.md`; logs in `docs/evidence/aws/sync2-logs/`).
 
 ## 15. Backup and recovery
-EBS snapshot and S3 `pg_dump` paths; see `tests/aws/t7-t8-recovery-test-plan.md`. **[PENDING #16–#17]**
+EBS snapshot and S3 `pg_dump` paths; see `tests/aws/t7-t8-recovery-test-plan.md`. Verified 2026-12-19: T8-A (EBS snapshot, 94 s) and T8-B (S3 dump, 6 s).
 
 ## 16. Troubleshooting **[PENDING]**
 Planned entries: public IP changes after lab restart; 4-hour session expiry; container memory limits; HTTP 400/413/403 meanings.

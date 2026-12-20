@@ -1,6 +1,6 @@
 # T7–T8 Script Specifications (Issue #20)
 
-**Status:** IMPLEMENTED, NOT RUN. The scripts are in `tests/aws/` (`bash -n` and `shellcheck` clean) but could not be executed locally (they need Docker on EC2, EBS and S3). **Noreen executes them** in the Learner Lab. Backup/restore operations scripts belong to Maryam (#17) and Nour (#9); Jowairya's T8 scripts must call those, not duplicate them.
+**Status:** IMPLEMENTED AND EXECUTED by Noreen in the Learner Lab. T7 kills the container process with `sudo kill -9 <PID>` because `docker kill` counts as a manual stop and `unless-stopped` would not restart it. Executed 2026-12-19 (results in `test-result-tables.md`, logs in `docs/evidence/aws/sync2-logs/`); UI regression 40/40 passed. Review by Noreen pending. Backup/restore operations scripts belong to Maryam (#17) and Nour (#9); Jowairya's T8 scripts must call those, not duplicate them.
 
 ## Rules
 Same conventions as `t1-t6-script-specifications.md` (CONTRIBUTING.md §4, incl. `[step]/[ok]/[error]` logs and header comment): `#!/usr/bin/env bash`, `set -euo pipefail`, `infra.env`, timestamped logs, no secrets, `bash -n` + `shellcheck`, non-zero exit on failure. Runs on EC2 or Noreen's session only.
